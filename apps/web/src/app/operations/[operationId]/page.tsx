@@ -1,0 +1,127 @@
+import React from "react";
+
+import { getOperationStatus } from "@/server/dal/operation";
+
+type OperationStatusPageProps = {
+  params: Promise<{ operationId: string }> | { operationId: string };
+};
+
+function formatLabel(value: string) {
+  return value.replaceAll("_", " ");
+}
+
+function formatUpdatedAt(value: string) {
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(parsed);
+}
+
+function formatProgress(value: number | null) {
+  if (value === null) {
+    return "Unavailable";
+  }
+
+  return `${value}%`;
+}
+
+export default async function OperationStatusPage({ params }: OperationStatusPageProps) {
+  const { operationId } = await Promise.resolve(params);
+  const feed = await getOperationStatus({ operationId });
+
+  if (!feed.operation) {
+    return (
+      <main className="page-shell page-shell--home">
+        <section className="event-detail">
+          <div className="event-detail__hero">
+            <p className="eyebrow">Operation status</p>
+            <h1>Status unavailable</h1>
+            <p className="event-home__alert">{feed.error ?? "Operation status is temporarily unavailable."}</p>
+            <a className="detail-link" href="/">
+              Return to live events
+            </a>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const { operation } = feed;
+  const eventHref = operation.targetType === "event" ? `/events/${operation.targetId}` : null;
+  const workbenchHref = operation.targetType === "event" ? `/events/${operation.targetId}/workbench` : null;
+
+  return (
+    <main className="page-shell page-shell--home">
+      <section className="event-detail">
+        <div className="event-detail__hero">
+          <p className="eyebrow">Operation status</p>
+          <a className="detail-link detail-link--muted" href="/">
+            Back to live events
+          </a>
+          <h1>{formatLabel(operation.kind)}</h1>
+          <div className="event-card__badges">
+            <span className="event-pill">{formatLabel(operation.status)}</span>
+            {operation.stage ? <span className="event-pill event-pill--ghost">{formatLabel(operation.stage)}</span> : null}
+          </div>
+          <p className="muted">
+            Requested by {operation.requestedBy}. Updated {formatUpdatedAt(operation.updatedAt)}.
+          </p>
+        </div>
+
+        <section className="event-detail__grid">
+          <article className="event-detail__panel">
+            <p className="eyebrow">Runtime</p>
+            <h2>Workflow linkage</h2>
+            <dl className="event-card__meta">
+              <div>
+                <dt>Operation ID</dt>
+                <dd>{operation.id}</dd>
+              </div>
+              <div>
+                <dt>Workflow ID</dt>
+                <dd>{operation.workflowId ?? "Unavailable"}</dd>
+              </div>
+              <div>
+                <dt>Target type</dt>
+                <dd>{formatLabel(operation.targetType)}</dd>
+              </div>
+              <div>
+                <dt>Progress</dt>
+                <dd>{formatProgress(operation.progress)}</dd>
+              </div>
+            </dl>
+          </article>
+
+          <article className="event-detail__panel">
+            <p className="eyebrow">Next step</p>
+            <h2>Continue the workflow</h2>
+            <div className="operation-links">
+              {eventHref ? (
+                <>
+                  <a className="detail-link" href={eventHref}>
+                    Open event dashboard
+                  </a>
+                  <a className="detail-link" href={workbenchHref ?? eventHref}>
+                    Open event workbench
+                  </a>
+                </>
+              ) : (
+                <p className="muted">This operation is not attached to an event detail flow.</p>
+              )}
+            </div>
+            {operation.errorMessage ? (
+              <p className="event-home__alert">{operation.errorMessage}</p>
+            ) : null}
+          </article>
+        </section>
+      </section>
+    </main>
+  );
+}

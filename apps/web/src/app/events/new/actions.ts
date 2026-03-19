@@ -15,8 +15,8 @@ export async function submitCreateEvent(formData: FormData) {
     manualHypothesis: manualHypothesis || undefined,
   });
 
-  if (result.eventId) {
-    redirect(`/events/${result.eventId}`);
+  if (result.operationId) {
+    redirect(`/operations/${result.operationId}`);
   }
 
   const params = new URLSearchParams({

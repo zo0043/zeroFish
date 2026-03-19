@@ -28,6 +28,7 @@ describe("submitCreateEvent", () => {
   it("redirects to the new dashboard when event creation succeeds", async () => {
     createEventMock.mockResolvedValue({
       eventId: "11111111-1111-1111-1111-111111111111",
+      operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
       error: null,
     });
 
@@ -37,13 +38,14 @@ describe("submitCreateEvent", () => {
     formData.set("manualHypothesis", "Rates shock spillover");
 
     await expect(submitCreateEvent(formData)).rejects.toThrow(
-      "REDIRECT:/events/11111111-1111-1111-1111-111111111111",
+      "REDIRECT:/operations/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
     );
   });
 
   it("redirects back to the form with an error when the create call fails", async () => {
     createEventMock.mockResolvedValue({
       eventId: null,
+      operationId: null,
       error: "Unable to create the event right now.",
     });
 
