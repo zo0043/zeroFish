@@ -166,6 +166,35 @@ async def test_get_operation_returns_current_status_for_created_event(workflow_a
 
 
 @pytest.mark.asyncio
+async def test_get_event_resource_returns_created_event_without_projection(workflow_api_env) -> None:
+    client, _, _ = workflow_api_env
+
+    create_response = await client.post(
+        "/api/v1/events",
+        headers={"Idempotency-Key": "get-event-resource-after-create"},
+        json={
+            "title": "Projection bootstrap resource",
+            "kind": "policy",
+            "initial_evidence_ids": [str(uuid4())],
+        },
+    )
+
+    assert create_response.status_code == 202
+    created = create_response.json()
+
+    event_response = await client.get(f"/api/v1/events/{created['event_id']}")
+
+    assert event_response.status_code == 200
+    payload = event_response.json()
+    assert payload["id"] == created["event_id"]
+    assert payload["title"] == "Projection bootstrap resource"
+    assert payload["kind"] == "policy"
+    assert payload["status"] == "active"
+    assert payload["latest_version_id"] is None
+    assert payload["current_primary_branch_id"] is None
+
+
+@pytest.mark.asyncio
 async def test_re_evaluate_event_persists_generated_workflow_id(workflow_api_env) -> None:
     client, session_factory, _ = workflow_api_env
 

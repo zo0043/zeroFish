@@ -32,6 +32,19 @@ type EventDashboardResponse = {
   last_change_summary?: string | null;
 };
 
+type EventResourceResponse = {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  severity: string;
+  uncertainty_level: string;
+  started_at: string | null;
+  primary_region: string | null;
+  primary_asset_class: string | null;
+  updated_at: string;
+};
+
 export type EventDashboardViewModel = {
   event: {
     id: string;
@@ -68,6 +81,18 @@ export type EventDashboardViewModel = {
 
 export type EventDashboardFeed = {
   dashboard: EventDashboardViewModel | null;
+  bootstrap: {
+    id: string;
+    title: string;
+    kind: string;
+    status: string;
+    severity: string;
+    uncertaintyLevel: string;
+    startedAt: string | null;
+    primaryRegion: string | null;
+    primaryAssetClass: string | null;
+    updatedAt: string;
+  } | null;
   error: string | null;
 };
 
@@ -117,6 +142,21 @@ function normalizeDashboard(payload: EventDashboardResponse): EventDashboardView
   };
 }
 
+function normalizeBootstrap(payload: EventResourceResponse) {
+  return {
+    id: payload.id,
+    title: payload.title,
+    kind: payload.kind,
+    status: payload.status,
+    severity: payload.severity,
+    uncertaintyLevel: payload.uncertainty_level,
+    startedAt: payload.started_at,
+    primaryRegion: payload.primary_region,
+    primaryAssetClass: payload.primary_asset_class,
+    updatedAt: payload.updated_at,
+  };
+}
+
 export async function getEventDashboard({
   eventId,
   fetchImpl = fetch,
@@ -133,8 +173,28 @@ export async function getEventDashboard({
     });
 
     if (!response.ok) {
+      const eventResponse = await fetchImpl(
+        new URL(`/api/v1/events/${eventId}`, resolveApiBaseUrl(baseUrl)).toString(),
+        {
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (eventResponse.ok) {
+        const eventPayload = (await eventResponse.json()) as EventResourceResponse;
+        return {
+          dashboard: null,
+          bootstrap: normalizeBootstrap(eventPayload),
+          error: null,
+        };
+      }
+
       return {
         dashboard: null,
+        bootstrap: null,
         error: "Event dashboard is temporarily unavailable.",
       };
     }
@@ -142,11 +202,13 @@ export async function getEventDashboard({
     const payload = (await response.json()) as EventDashboardResponse;
     return {
       dashboard: normalizeDashboard(payload),
+      bootstrap: null,
       error: null,
     };
   } catch {
     return {
       dashboard: null,
+      bootstrap: null,
       error: "Event dashboard is temporarily unavailable.",
     };
   }

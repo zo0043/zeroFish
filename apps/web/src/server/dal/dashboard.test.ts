@@ -88,6 +88,7 @@ describe("getEventDashboard", () => {
         ],
         lastChangeSummary: "Projection refreshed from the latest baseline snapshot",
       },
+      bootstrap: null,
       error: null,
     });
 
@@ -100,10 +101,33 @@ describe("getEventDashboard", () => {
   });
 
   it("returns a page-friendly error payload when the dashboard feed is unavailable", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-    });
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: vi.fn().mockResolvedValue({
+          id: "11111111-1111-1111-1111-111111111111",
+          workspace_id: "99999999-9999-9999-9999-999999999999",
+          title: "Cross-border liquidity shock",
+          slug: "cross-border-liquidity-shock",
+          kind: "geopolitical",
+          status: "active",
+          severity: "critical",
+          uncertainty_level: "high",
+          started_at: "2026-03-19T08:00:00Z",
+          primary_region: "EMEA",
+          primary_asset_class: "rates",
+          latest_version_id: null,
+          current_baseline_snapshot_id: null,
+          current_primary_branch_id: null,
+          created_at: "2026-03-19T07:30:00Z",
+          updated_at: "2026-03-19T08:30:00Z",
+        }),
+      });
 
     await expect(
       getEventDashboard({
@@ -113,7 +137,19 @@ describe("getEventDashboard", () => {
       }),
     ).resolves.toEqual({
       dashboard: null,
-      error: "Event dashboard is temporarily unavailable.",
+      bootstrap: {
+        id: "11111111-1111-1111-1111-111111111111",
+        title: "Cross-border liquidity shock",
+        kind: "geopolitical",
+        status: "active",
+        severity: "critical",
+        uncertaintyLevel: "high",
+        startedAt: "2026-03-19T08:00:00Z",
+        primaryRegion: "EMEA",
+        primaryAssetClass: "rates",
+        updatedAt: "2026-03-19T08:30:00Z",
+      },
+      error: null,
     });
   });
 });
