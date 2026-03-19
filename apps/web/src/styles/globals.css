@@ -85,6 +85,50 @@ button {
   gap: 1.25rem;
 }
 
+.event-create {
+  width: min(100%, 760px);
+  display: grid;
+  gap: 1rem;
+}
+
+.event-create__hero,
+.event-create__form {
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 20px 60px rgba(24, 33, 26, 0.08);
+  padding: 1.5rem;
+}
+
+.event-create__hero h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.05;
+}
+
+.event-create__form {
+  display: grid;
+  gap: 1rem;
+}
+
+.event-create__field {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.event-create__field input,
+.event-create__field select,
+.event-create__field textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  padding: 0.85rem 0.95rem;
+}
+
 .event-home__hero,
 .event-empty,
 .event-home__footer {

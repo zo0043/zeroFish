@@ -33,6 +33,9 @@ export default async function HomePage() {
             Monitor policy and geopolitical events with a single live feed sourced from the API.
             This is the first operator-facing slice of the MVP.
           </p>
+          <a className="detail-link" href="/events/new">
+            Create event
+          </a>
         </div>
 
         {feed.error ? <p className="event-home__alert">{feed.error}</p> : null}

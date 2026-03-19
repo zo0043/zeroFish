@@ -40,6 +40,7 @@ describe("HomePage", () => {
     expect(markup).toContain("United States");
     expect(markup).toContain("rates");
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111"');
+    expect(markup).toContain('href="/events/new"');
   });
 
   it("renders an actionable empty state when the live feed is unavailable", async () => {
