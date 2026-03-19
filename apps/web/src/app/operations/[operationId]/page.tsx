@@ -1,9 +1,11 @@
 import React from "react";
 
+import { submitCancelOperation } from "./actions";
 import { getOperationStatus } from "@/server/dal/operation";
 
 type OperationStatusPageProps = {
   params: Promise<{ operationId: string }> | { operationId: string };
+  searchParams?: Promise<{ error?: string }> | { error?: string };
 };
 
 function formatLabel(value: string) {
@@ -32,8 +34,9 @@ function formatProgress(value: number | null) {
   return `${value}%`;
 }
 
-export default async function OperationStatusPage({ params }: OperationStatusPageProps) {
+export default async function OperationStatusPage({ params, searchParams }: OperationStatusPageProps) {
   const { operationId } = await Promise.resolve(params);
+  const resolvedSearchParams = await Promise.resolve(searchParams ?? {});
   const feed = await getOperationStatus({ operationId });
 
   if (!feed.operation) {
@@ -73,6 +76,14 @@ export default async function OperationStatusPage({ params }: OperationStatusPag
           <p className="muted">
             Requested by {operation.requestedBy}. Updated {formatUpdatedAt(operation.updatedAt)}.
           </p>
+          {resolvedSearchParams.error ? <p className="event-home__alert">{resolvedSearchParams.error}</p> : null}
+          {operation.status === "accepted" || operation.status === "running" ? (
+            <form action={submitCancelOperation.bind(null, operation.id)}>
+              <button className="secondary-button" type="submit">
+                Cancel operation
+              </button>
+            </form>
+          ) : null}
         </div>
 
         <section className="event-detail__grid">
