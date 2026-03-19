@@ -9,8 +9,7 @@ This package owns generated TypeScript contracts derived from the root OpenAPI d
 ## Generate
 
 ```bash
-pnpm --dir packages/contracts generate
+corepack pnpm --dir packages/contracts generate
 ```
 
 Generated output is written to `src/generated.ts`.
-

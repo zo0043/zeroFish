@@ -34,9 +34,8 @@
 ## 先决条件
 
 - `Python 3.12+`
-- `Node.js 18+`
+- `Node.js 20+` with Corepack available
 - `Docker`
-- `pnpm` 用于前端和 contracts 工作区
 - `uv` 可选，若未安装可使用 `pip`
 
 ## 快速开始
@@ -61,20 +60,26 @@ python -m pip install -e '.[dev]'
 uvicorn app.main:app --reload
 ```
 
-4. 生成前端合同：
+4. 启用 Corepack 并安装工作区依赖：
 
 ```bash
-pnpm install
-pnpm contracts:generate
+corepack enable
+corepack pnpm install --frozen-lockfile
 ```
 
-5. 启动 Web：
+5. 生成前端合同：
 
 ```bash
-pnpm web:dev
+corepack pnpm contracts:generate
 ```
 
-6. 启动 Worker：
+6. 启动 Web：
+
+```bash
+corepack pnpm web:dev
+```
+
+7. 启动 Worker：
 
 ```bash
 cd services/workflow-worker
@@ -93,6 +98,8 @@ just dev-web
 just gen-contracts
 just test-api
 ```
+
+Node 工作区命令统一通过 `corepack pnpm ...` 执行，不支持 `npm install` 或其他包管理器。
 
 ## 文档入口
 
