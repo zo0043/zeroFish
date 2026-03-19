@@ -1,0 +1,12 @@
+{
+  "name": "zerofish",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "web:dev": "pnpm --dir apps/web dev",
+    "web:typecheck": "pnpm --dir apps/web typecheck",
+    "web:test": "pnpm --dir apps/web test",
+    "contracts:generate": "pnpm --dir packages/contracts generate"
+  }
+}
+
