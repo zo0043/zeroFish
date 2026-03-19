@@ -1,0 +1,1879 @@
+openapi: 3.1.0
+info:
+  title: Financial Policy & Geopolitical Event-Driven Multi-Group Behavior Prediction Engine API
+  version: 1.0.0
+  summary: Initial OpenAPI definition for the P0/P1 event analysis and decision-support platform.
+  description: |-
+    This initial API definition covers the P0 core surfaces:
+
+    - event intake and lifecycle
+    - dashboard and workbench queries
+    - branch management and replay triggers
+    - advice review flow
+    - long-running operation tracking
+    - SSE streams for event and operation updates
+
+    The API is designed for a Next.js App Router frontend and a FastAPI backend.
+servers:
+  - url: /
+    description: Same-origin deployment
+tags:
+  - name: Events
+  - name: Dashboard
+  - name: Workbench
+  - name: Branches
+  - name: Evidence
+  - name: Advice
+  - name: Operations
+  - name: Portfolio
+  - name: Streams
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+paths:
+  /api/v1/events:
+    get:
+      tags: [Events]
+      operationId: listEvents
+      summary: List events visible to the current principal.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/EventStatus'
+        - in: query
+          name: kind
+          schema:
+            $ref: '#/components/schemas/EventKind'
+        - in: query
+          name: severity
+          schema:
+            $ref: '#/components/schemas/Severity'
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: updated_after
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Event page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Events]
+      operationId: createEvent
+      summary: Create a new logical event and start the intake workflow.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+      responses:
+        '202':
+          description: Intake workflow accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{event_id}:
+    get:
+      tags: [Events]
+      operationId: getEvent
+      summary: Get a single event resource.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Event detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: getEventDashboard
+      summary: Get the event dashboard projection.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Dashboard projection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDashboardResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/workbench:
+    get:
+      tags: [Workbench]
+      operationId: getEventWorkbench
+      summary: Get the event workbench projection.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: query
+          name: version_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: branch_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: horizon
+          schema:
+            $ref: '#/components/schemas/Horizon'
+      responses:
+        '200':
+          description: Workbench projection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventWorkbenchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/timeline:
+    get:
+      tags: [Events]
+      operationId: getEventTimeline
+      summary: List timeline entries for an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Event timeline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/versions:
+    get:
+      tags: [Events]
+      operationId: listEventVersions
+      summary: List analysis versions for an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Version page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventVersionListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/branches:
+    get:
+      tags: [Branches]
+      operationId: listBranches
+      summary: List scenario branches for an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: query
+          name: version_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Branch list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Branches]
+      operationId: createBranch
+      summary: Create a scenario branch under an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBranchRequest'
+      responses:
+        '202':
+          description: Branch creation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/branches/{branch_id}:
+    patch:
+      tags: [Branches]
+      operationId: updateBranch
+      summary: Update branch metadata, trigger rules, or primary flag.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/BranchId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBranchRequest'
+      responses:
+        '200':
+          description: Updated branch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioBranch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/group-reactions:
+    get:
+      tags: [Workbench]
+      operationId: listGroupReactions
+      summary: List group reactions for an event version and optional branch.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: query
+          name: version_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: branch_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: reaction_window
+          schema:
+            $ref: '#/components/schemas/Horizon'
+      responses:
+        '200':
+          description: Group reactions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupReactionListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/pricing-state:
+    get:
+      tags: [Workbench]
+      operationId: getPricingState
+      summary: Get pricing-state assessment for an event version and branch.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: query
+          name: version_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: branch_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Pricing assessment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/market-impacts:
+    get:
+      tags: [Workbench]
+      operationId: listMarketImpacts
+      summary: List market impacts for an event version and optional branch.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: query
+          name: version_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: branch_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: horizon
+          schema:
+            $ref: '#/components/schemas/Horizon'
+        - in: query
+          name: asset_class
+          schema:
+            $ref: '#/components/schemas/AssetClass'
+      responses:
+        '200':
+          description: Market impact list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketImpactListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/advice:
+    get:
+      tags: [Advice]
+      operationId: listAdvice
+      summary: List advice cards for an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: query
+          name: version_id
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - in: query
+          name: output_mode
+          schema:
+            $ref: '#/components/schemas/OutputMode'
+        - in: query
+          name: review_status
+          schema:
+            $ref: '#/components/schemas/ReviewStatus'
+      responses:
+        '200':
+          description: Advice cards
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdviceListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/audit:
+    get:
+      tags: [Events]
+      operationId: getEventAudit
+      summary: List audit records for an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Audit entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/evidence:
+    post:
+      tags: [Evidence]
+      operationId: attachEvidence
+      summary: Attach evidence to an existing event and optionally trigger replay.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachEvidenceRequest'
+      responses:
+        '202':
+          description: Evidence accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/re-evaluate:
+    post:
+      tags: [Events]
+      operationId: reEvaluateEvent
+      summary: Trigger replay / re-evaluation for an event.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReEvaluateEventRequest'
+      responses:
+        '202':
+          description: Replay accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/freeze:
+    post:
+      tags: [Events]
+      operationId: freezeEvent
+      summary: Freeze an event lifecycle.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FreezeEventRequest'
+      responses:
+        '202':
+          description: Freeze accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/resume:
+    post:
+      tags: [Events]
+      operationId: resumeEvent
+      summary: Resume a frozen event lifecycle.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeEventRequest'
+      responses:
+        '202':
+          description: Resume accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/events/{event_id}/experiments:
+    post:
+      tags: [Events]
+      operationId: createExperiment
+      summary: Fork an event version into an experiment workflow.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExperimentRequest'
+      responses:
+        '202':
+          description: Experiment accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/advice/{advice_id}/approve:
+    post:
+      tags: [Advice]
+      operationId: approveAdvice
+      summary: Approve an advice card for a specific output mode.
+      parameters:
+        - $ref: '#/components/parameters/AdviceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveAdviceRequest'
+      responses:
+        '200':
+          description: Approved advice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdviceCard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/advice/{advice_id}/reject:
+    post:
+      tags: [Advice]
+      operationId: rejectAdvice
+      summary: Reject an advice card.
+      parameters:
+        - $ref: '#/components/parameters/AdviceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectAdviceRequest'
+      responses:
+        '200':
+          description: Rejected advice
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdviceCard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/operations/{operation_id}:
+    get:
+      tags: [Operations]
+      operationId: getOperation
+      summary: Get the current state of a long-running operation.
+      parameters:
+        - $ref: '#/components/parameters/OperationId'
+      responses:
+        '200':
+          description: Operation status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/operations/{operation_id}/cancel:
+    post:
+      tags: [Operations]
+      operationId: cancelOperation
+      summary: Request cancellation for a running operation.
+      parameters:
+        - $ref: '#/components/parameters/OperationId'
+      responses:
+        '202':
+          description: Cancellation requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOperationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/portfolios/{portfolio_id}/event-impacts:
+    get:
+      tags: [Portfolio]
+      operationId: getPortfolioEventImpacts
+      summary: Get event-driven risk impact for a portfolio.
+      parameters:
+        - $ref: '#/components/parameters/PortfolioId'
+        - $ref: '#/components/parameters/EventIdQuery'
+      responses:
+        '200':
+          description: Portfolio event impacts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortfolioEventImpactResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/stream/events/{event_id}:
+    get:
+      tags: [Streams]
+      operationId: streamEventUpdates
+      summary: Stream event-level updates over Server-Sent Events.
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - in: header
+          name: Last-Event-ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: text/event-stream response
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              examples:
+                example:
+                  value: |-
+                    event: event.version.created
+                    id: 1710677123001
+                    data: {"event_id":"7f47855d-714d-4109-bfcf-7ff0b2229eb4","version_id":"0f2d9da3-bef2-48bc-81f4-b3fbc84f35c7"}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/stream/operations/{operation_id}:
+    get:
+      tags: [Streams]
+      operationId: streamOperationUpdates
+      summary: Stream operation progress updates over Server-Sent Events.
+      parameters:
+        - $ref: '#/components/parameters/OperationId'
+        - in: header
+          name: Last-Event-ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: text/event-stream response
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              examples:
+                example:
+                  value: |-
+                    event: operation.progress
+                    id: 1710677123999
+                    data: {"operation_id":"d2b252dc-b225-4d2c-8727-d97742c1fadd","stage":"market_mapping","progress":72}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session
+  parameters:
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    EventIdQuery:
+      name: event_id
+      in: query
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    BranchId:
+      name: branch_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    AdviceId:
+      name: advice_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    OperationId:
+      name: operation_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    PortfolioId:
+      name: portfolio_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 200
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Access denied
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: State conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+    EventKind:
+      type: string
+      enum: [policy, geopolitical, composite]
+    EventStatus:
+      type: string
+      enum: [detected, triaged, active, monitoring, replay_required, frozen, archived]
+    Severity:
+      type: string
+      enum: [low, medium, high, critical]
+    UncertaintyLevel:
+      type: string
+      enum: [low, medium, high]
+    Horizon:
+      type: string
+      enum: [T1D, T3D, T2W, T1M]
+    OutputMode:
+      type: string
+      enum: [research, investment_committee, risk_control]
+    AdviceType:
+      type: string
+      enum: [opportunity, defense, watch, abstain]
+    ReviewStatus:
+      type: string
+      enum: [draft, review_required, approved, rejected]
+    BranchKind:
+      type: string
+      enum: [base, escalation, deescalation, delayed, secondary_shock, tail]
+    AssetClass:
+      type: string
+      enum: [rates, fx, equity, commodity, gold, credit, regional_risk_asset]
+    OperationStatus:
+      type: string
+      enum: [accepted, running, succeeded, failed, cancelled]
+    PaginationMeta:
+      type: object
+      required: [next_cursor, has_more]
+      properties:
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+    ErrorResponse:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        request_id:
+          type: string
+    AcceptedOperationResponse:
+      type: object
+      required: [operation_id, status]
+      properties:
+        operation_id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        workflow_id:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [accepted]
+    EventListItem:
+      type: object
+      required:
+        [id, title, kind, status, severity, uncertainty_level, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+        kind:
+          $ref: '#/components/schemas/EventKind'
+        status:
+          $ref: '#/components/schemas/EventStatus'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        uncertainty_level:
+          $ref: '#/components/schemas/UncertaintyLevel'
+        primary_region:
+          type: string
+          nullable: true
+        primary_asset_class:
+          type: string
+          nullable: true
+        latest_version_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        current_primary_branch_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+    EventListResponse:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventListItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    EventResource:
+      type: object
+      required:
+        [id, title, slug, kind, status, severity, uncertainty_level, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        workspace_id:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+        slug:
+          type: string
+        kind:
+          $ref: '#/components/schemas/EventKind'
+        status:
+          $ref: '#/components/schemas/EventStatus'
+        severity:
+          $ref: '#/components/schemas/Severity'
+        uncertainty_level:
+          $ref: '#/components/schemas/UncertaintyLevel'
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        primary_region:
+          type: string
+          nullable: true
+        primary_asset_class:
+          type: string
+          nullable: true
+        latest_version_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        current_baseline_snapshot_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        current_primary_branch_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DashboardBaseline:
+      type: object
+      required:
+        [macro_regime, expectation_gap, crowding_score, liquidity_score, pricing_state_hint]
+      properties:
+        macro_regime:
+          type: string
+          nullable: true
+        expectation_gap:
+          type: number
+          nullable: true
+        crowding_score:
+          type: number
+          nullable: true
+        liquidity_score:
+          type: number
+          nullable: true
+        pricing_state_hint:
+          type: string
+          nullable: true
+    DashboardPrimaryBranch:
+      type: object
+      required: [id, name, probability, confidence]
+      properties:
+        id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        probability:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+    DashboardEvidenceItem:
+      type: object
+      required: [id, source_type, credibility_score]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        source_type:
+          type: string
+        title:
+          type: string
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        credibility_score:
+          type: number
+    EventDashboardResponse:
+      type: object
+      required: [event, baseline, primary_branch, top_evidence]
+      properties:
+        event:
+          $ref: '#/components/schemas/EventListItem'
+        baseline:
+          $ref: '#/components/schemas/DashboardBaseline'
+        primary_branch:
+          $ref: '#/components/schemas/DashboardPrimaryBranch'
+        top_evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardEvidenceItem'
+        last_change_summary:
+          type: string
+          nullable: true
+    BranchTreeNode:
+      type: object
+      required: [id, name, branch_kind, branch_depth, is_primary, is_active, children]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        branch_kind:
+          $ref: '#/components/schemas/BranchKind'
+        branch_depth:
+          type: integer
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+        probability:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchTreeNode'
+    GroupMatrixRow:
+      type: object
+      required: [group_code, T1D, T3D, T2W, T1M]
+      properties:
+        group_code:
+          type: string
+        group_state:
+          type: string
+          nullable: true
+        T1D:
+          type: string
+          nullable: true
+        T3D:
+          type: string
+          nullable: true
+        T2W:
+          type: string
+          nullable: true
+        T1M:
+          type: string
+          nullable: true
+    WorkbenchPricingState:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [unpriced, partially_priced, priced, overpriced]
+        squeeze_risk_score:
+          type: number
+          nullable: true
+        liquidity_fragility_score:
+          type: number
+          nullable: true
+    HeatmapItem:
+      type: object
+      required: [asset_key, horizon, price_direction]
+      properties:
+        asset_key:
+          type: string
+        horizon:
+          $ref: '#/components/schemas/Horizon'
+        heat_score:
+          type: number
+          nullable: true
+        price_direction:
+          type: string
+          enum: [up, down, flat, uncertain]
+    AdviceSummaryItem:
+      type: object
+      required: [id, type, title, confidence, review_status]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          $ref: '#/components/schemas/AdviceType'
+        title:
+          type: string
+        confidence:
+          type: number
+        review_status:
+          $ref: '#/components/schemas/ReviewStatus'
+    EventWorkbenchResponse:
+      type: object
+      required: [event_id, version_id, branch_tree, group_matrix, heatmap, advice_summary]
+      properties:
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        version_id:
+          $ref: '#/components/schemas/Uuid'
+        branch_tree:
+          $ref: '#/components/schemas/BranchTreeNode'
+        group_matrix:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupMatrixRow'
+        pricing_state:
+          allOf:
+            - $ref: '#/components/schemas/WorkbenchPricingState'
+          nullable: true
+        heatmap:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeatmapItem'
+        advice_summary:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdviceSummaryItem'
+    TimelineEntry:
+      type: object
+      required: [id, entry_type, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        entry_type:
+          type: string
+          enum:
+            - evidence_attached
+            - state_changed
+            - version_created
+            - branch_updated
+            - advice_reviewed
+        title:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        actor_type:
+          type: string
+          nullable: true
+        actor_id:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    TimelineResponse:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineEntry'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    EventVersion:
+      type: object
+      required: [id, event_id, version_no, source_type, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        version_no:
+          type: integer
+        source_type:
+          type: string
+          enum: [system, manual_override, experiment]
+        based_on_version_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        change_summary:
+          type: string
+          nullable: true
+        created_by:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    EventVersionListResponse:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventVersion'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    ScenarioBranch:
+      type: object
+      required:
+        [id, event_id, branch_kind, name, branch_depth, is_primary, is_active, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        parent_branch_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        branch_kind:
+          $ref: '#/components/schemas/BranchKind'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        branch_depth:
+          type: integer
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+        trigger_conditions:
+          type: object
+          additionalProperties: true
+        invalidation_conditions:
+          type: object
+          additionalProperties: true
+        time_window:
+          type: object
+          additionalProperties: true
+        probability:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    BranchListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScenarioBranch'
+    GroupReaction:
+      type: object
+      required:
+        [id, event_id, event_version_id, branch_id, group_code, reaction_window, confidence, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        event_version_id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        group_template_id:
+          $ref: '#/components/schemas/Uuid'
+        group_code:
+          type: string
+        group_state_snapshot_id:
+          $ref: '#/components/schemas/Uuid'
+        group_state:
+          type: string
+          nullable: true
+        stance:
+          type: string
+          enum: [risk_on, risk_off, neutral, buy_hedge, reduce_exposure, wait]
+        reaction_window:
+          $ref: '#/components/schemas/Horizon'
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        expected_actions:
+          type: array
+          items:
+            type: string
+        impact_summary:
+          type: string
+          nullable: true
+        evidence_summary:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    GroupReactionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupReaction'
+    PricingStateResponse:
+      type: object
+      required: [id, event_id, event_version_id, branch_id, state, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        event_version_id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        state:
+          type: string
+          enum: [unpriced, partially_priced, priced, overpriced]
+        squeeze_risk_score:
+          type: number
+          nullable: true
+        volatility_shock_score:
+          type: number
+          nullable: true
+        liquidity_fragility_score:
+          type: number
+          nullable: true
+        stop_out_risk_score:
+          type: number
+          nullable: true
+        rationale:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    MarketImpact:
+      type: object
+      required:
+        [id, event_id, event_version_id, branch_id, asset_class, asset_key, horizon, price_direction, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        event_version_id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        asset_class:
+          $ref: '#/components/schemas/AssetClass'
+        asset_key:
+          type: string
+        horizon:
+          $ref: '#/components/schemas/Horizon'
+        price_direction:
+          type: string
+          enum: [up, down, flat, uncertain]
+        volatility_direction:
+          type: string
+          enum: [up, down, flat, uncertain]
+        liquidity_direction:
+          type: string
+          enum: [better, worse, flat, uncertain]
+        correlation_shift:
+          type: string
+          nullable: true
+        heat_score:
+          type: number
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    MarketImpactListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketImpact'
+    AdviceCard:
+      type: object
+      required:
+        [id, event_id, event_version_id, output_mode, advice_type, title, thesis, time_window, confidence, review_status, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        event_version_id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        output_mode:
+          $ref: '#/components/schemas/OutputMode'
+        advice_type:
+          $ref: '#/components/schemas/AdviceType'
+        title:
+          type: string
+        thesis:
+          type: string
+        time_window:
+          $ref: '#/components/schemas/Horizon'
+        trigger_conditions:
+          type: object
+          additionalProperties: true
+        exit_conditions:
+          type: object
+          additionalProperties: true
+        invalidation_conditions:
+          type: object
+          additionalProperties: true
+        major_risks:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        review_status:
+          $ref: '#/components/schemas/ReviewStatus'
+        reviewed_by:
+          type: string
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    AdviceListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdviceCard'
+    AuditLogEntry:
+      type: object
+      required: [id, action, actor_type, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        action:
+          type: string
+        actor_type:
+          type: string
+          enum: [system, user, workflow]
+        actor_id:
+          type: string
+          nullable: true
+        target_type:
+          type: string
+          nullable: true
+        target_id:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+    AuditLogListResponse:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+    OperationResponse:
+      type: object
+      required:
+        [id, kind, target_type, target_id, status, requested_by, created_at, updated_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        workspace_id:
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          type: string
+          enum: [event_create, event_replay, experiment_run, projection_refresh]
+        target_type:
+          type: string
+          enum: [event, experiment, portfolio]
+        target_id:
+          type: string
+        workflow_id:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/OperationStatus'
+        stage:
+          type: string
+          nullable: true
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+        error_code:
+          type: string
+          nullable: true
+        error_message:
+          type: string
+          nullable: true
+        requested_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    PortfolioEventImpactItem:
+      type: object
+      required: [risk_factor, exposure_direction]
+      properties:
+        risk_factor:
+          type: string
+        exposure_direction:
+          type: string
+          enum: [long, short, neutral]
+        exposure_score:
+          type: number
+          nullable: true
+        hedge_gap_score:
+          type: number
+          nullable: true
+        recommended_action:
+          type: string
+          nullable: true
+    PortfolioEventImpactResponse:
+      type: object
+      required: [portfolio_id, event_id, items]
+      properties:
+        portfolio_id:
+          $ref: '#/components/schemas/Uuid'
+        event_id:
+          $ref: '#/components/schemas/Uuid'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortfolioEventImpactItem'
+    CreateEventRequest:
+      type: object
+      required: [title, kind, initial_evidence_ids]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 300
+        kind:
+          $ref: '#/components/schemas/EventKind'
+        initial_evidence_ids:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Uuid'
+        manual_hypothesis:
+          type: string
+          nullable: true
+    ManualEvidenceInput:
+      type: object
+      required: [source_name, content]
+      properties:
+        source_type:
+          type: string
+          enum: [official, news, social, market_tick, research, manual_input]
+          default: manual_input
+        source_name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        title:
+          type: string
+          nullable: true
+          maxLength: 500
+        source_url:
+          type: string
+          nullable: true
+          maxLength: 500
+        external_id:
+          type: string
+          nullable: true
+          maxLength: 200
+        content:
+          type: string
+          minLength: 1
+        language:
+          type: string
+          nullable: true
+          maxLength: 24
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        claim_text:
+          type: string
+          nullable: true
+        claim_type:
+          type: string
+          enum: [supporting, counter, unverified, retracted, contextual]
+          default: contextual
+        subject_type:
+          type: string
+          enum: [event, actor, asset, narrative, supply_chain]
+          default: event
+        subject_key:
+          type: string
+          nullable: true
+          maxLength: 200
+        credibility_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        freshness_score:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        risk_flag:
+          type: string
+          enum: [normal, high_noise, restricted]
+          default: normal
+    AttachEvidenceRequest:
+      type: object
+      properties:
+        evidence_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+        manual_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManualEvidenceInput'
+        trigger_replay:
+          type: boolean
+          default: true
+    ReEvaluateEventRequest:
+      type: object
+      required: [reason_code]
+      properties:
+        reason_code:
+          type: string
+          enum: [new_evidence, manual_review, branch_update, pricing_reset]
+        evidence_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Uuid'
+        force_rebuild_baseline:
+          type: boolean
+          default: false
+    FreezeEventRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          nullable: true
+    ResumeEventRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          nullable: true
+    CreateBranchRequest:
+      type: object
+      required: [branch_kind, name]
+      properties:
+        parent_branch_id:
+          allOf:
+            - $ref: '#/components/schemas/Uuid'
+          nullable: true
+        branch_kind:
+          $ref: '#/components/schemas/BranchKind'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        trigger_conditions:
+          type: object
+          additionalProperties: true
+        invalidation_conditions:
+          type: object
+          additionalProperties: true
+        time_window:
+          type: object
+          additionalProperties: true
+        is_primary:
+          type: boolean
+          default: false
+    UpdateBranchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        trigger_conditions:
+          type: object
+          additionalProperties: true
+        invalidation_conditions:
+          type: object
+          additionalProperties: true
+        time_window:
+          type: object
+          additionalProperties: true
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+    CreateExperimentRequest:
+      type: object
+      required: [base_version_id, name]
+      properties:
+        base_version_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        branch_probability_overrides:
+          type: array
+          items:
+            type: object
+            required: [branch_id, probability]
+            properties:
+              branch_id:
+                $ref: '#/components/schemas/Uuid'
+              probability:
+                type: number
+                minimum: 0
+                maximum: 1
+        actor_overrides:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        group_state_overrides:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    ApproveAdviceRequest:
+      type: object
+      required: [output_mode]
+      properties:
+        output_mode:
+          $ref: '#/components/schemas/OutputMode'
+        comment:
+          type: string
+          nullable: true
+    RejectAdviceRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+        comment:
+          type: string
+          nullable: true
