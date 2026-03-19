@@ -1,15 +1,92 @@
-export default function HomePage() {
+import React from "react";
+
+import { listHomeEvents } from "@/server/dal/events";
+
+function formatLabel(value: string) {
+  return value.replaceAll("_", " ");
+}
+
+function formatUpdatedAt(value: string) {
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(parsed);
+}
+
+export default async function HomePage() {
+  const feed = await listHomeEvents();
+
   return (
-    <main className="page-shell">
-      <section className="hero-card">
-        <p className="eyebrow">zeroFish</p>
-        <h1>Event-driven behavior prediction workbench</h1>
-        <p className="muted">
-          Sprint 1 establishes the monorepo, frontend shell, contracts package, and local
-          infrastructure. Domain pages will be added in later sprints.
-        </p>
+    <main className="page-shell page-shell--home">
+      <section className="event-home">
+        <div className="event-home__hero">
+          <p className="eyebrow">zeroFish MVP</p>
+          <h1>Live event workbench</h1>
+          <p className="muted">
+            Monitor policy and geopolitical events with a single live feed sourced from the API.
+            This is the first operator-facing slice of the MVP.
+          </p>
+        </div>
+
+        {feed.error ? <p className="event-home__alert">{feed.error}</p> : null}
+
+        {feed.items.length > 0 ? (
+          <section className="event-grid" aria-label="Live events">
+            {feed.items.map((item) => (
+              <article className="event-card" key={item.id}>
+                <div className="event-card__badges">
+                  <span className="event-pill">{formatLabel(item.status)}</span>
+                  <span className="event-pill event-pill--ghost">{formatLabel(item.kind)}</span>
+                  <span className="event-pill event-pill--ghost">{formatLabel(item.severity)}</span>
+                </div>
+                <h2>{item.title}</h2>
+                <dl className="event-card__meta">
+                  <div>
+                    <dt>Region</dt>
+                    <dd>{item.primaryRegion ?? "Unassigned"}</dd>
+                  </div>
+                  <div>
+                    <dt>Asset focus</dt>
+                    <dd>{item.primaryAssetClass ?? "Cross-asset"}</dd>
+                  </div>
+                  <div>
+                    <dt>Uncertainty</dt>
+                    <dd>{formatLabel(item.uncertaintyLevel)}</dd>
+                  </div>
+                  <div>
+                    <dt>Updated</dt>
+                    <dd>{formatUpdatedAt(item.updatedAt)}</dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </section>
+        ) : (
+          <section className="event-empty">
+            <p className="eyebrow">Queue</p>
+            <h2>No live events in the MVP feed yet</h2>
+            <p className="muted">
+              Start the API service or create an event to populate the homepage with live workbench
+              entries.
+            </p>
+          </section>
+        )}
+
+        <section className="event-home__footer">
+          <div>
+            <p className="eyebrow">Feed size</p>
+            <strong>{feed.items.length} tracked events</strong>
+          </div>
+          <p className="muted">Homepage reads `GET /api/v1/events` with a server-side no-store fetch.</p>
+        </section>
       </section>
     </main>
   );
 }
-
