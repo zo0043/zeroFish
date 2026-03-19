@@ -1,0 +1,86 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import EventDashboardPage from "./page";
+import { getEventDashboard } from "@/server/dal/dashboard";
+
+vi.mock("@/server/dal/dashboard", () => ({
+  getEventDashboard: vi.fn(),
+}));
+
+const getEventDashboardMock = vi.mocked(getEventDashboard);
+
+describe("EventDashboardPage", () => {
+  beforeEach(() => {
+    getEventDashboardMock.mockReset();
+  });
+
+  it("renders the event dashboard snapshot", async () => {
+    getEventDashboardMock.mockResolvedValue({
+      dashboard: {
+        event: {
+          id: "11111111-1111-1111-1111-111111111111",
+          title: "Cross-border liquidity shock",
+          kind: "geopolitical",
+          status: "active",
+          severity: "critical",
+          uncertaintyLevel: "high",
+          primaryRegion: "EMEA",
+          primaryAssetClass: "rates",
+          updatedAt: "2026-03-19T08:30:00Z",
+        },
+        baseline: {
+          macroRegime: "policy_tightening",
+          expectationGap: 0.72,
+          crowdingScore: 0.66,
+          liquidityScore: 0.44,
+          pricingStateHint: "partially_priced",
+        },
+        primaryBranch: {
+          id: "33333333-3333-3333-3333-333333333333",
+          name: "Base case",
+          probability: 0.82,
+        },
+        topEvidence: [
+          {
+            id: "44444444-4444-4444-4444-444444444444",
+            sourceType: "official",
+            title: "Central bank press conference",
+            publishedAt: "2026-03-19T07:00:00Z",
+            credibilityScore: 0.94,
+          },
+        ],
+        lastChangeSummary: "Projection refreshed from the latest baseline snapshot",
+      },
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await EventDashboardPage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    );
+
+    expect(markup).toContain("Event dashboard");
+    expect(markup).toContain("Cross-border liquidity shock");
+    expect(markup).toContain("Base case");
+    expect(markup).toContain("Central bank press conference");
+    expect(markup).toContain("Projection refreshed from the latest baseline snapshot");
+  });
+
+  it("renders a recoverable error state when the dashboard cannot be loaded", async () => {
+    getEventDashboardMock.mockResolvedValue({
+      dashboard: null,
+      error: "Event dashboard is temporarily unavailable.",
+    });
+
+    const markup = renderToStaticMarkup(
+      await EventDashboardPage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    );
+
+    expect(markup).toContain("Event dashboard is temporarily unavailable.");
+    expect(markup).toContain("Return to live events");
+  });
+});

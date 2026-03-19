@@ -65,6 +65,9 @@ export default async function HomePage() {
                     <dd>{formatUpdatedAt(item.updatedAt)}</dd>
                   </div>
                 </dl>
+                <a className="detail-link" href={`/events/${item.id}`}>
+                  Open dashboard
+                </a>
               </article>
             ))}
           </section>
