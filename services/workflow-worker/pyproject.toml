@@ -1,0 +1,19 @@
+[project]
+name = "event-engine-workflow-worker"
+version = "0.1.0"
+description = "Temporal worker scaffold for the event-driven multi-group behavior prediction engine."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "asyncpg>=0.30,<1.0",
+  "pydantic>=2.10,<3.0",
+  "SQLAlchemy>=2.0.36,<3.0",
+  "temporalio>=1.8,<2.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
