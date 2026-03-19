@@ -52,6 +52,7 @@ describe("EventDashboardPage", () => {
         ],
         lastChangeSummary: "Projection refreshed from the latest baseline snapshot",
       },
+      bootstrap: null,
       error: null,
     });
 
@@ -72,6 +73,7 @@ describe("EventDashboardPage", () => {
   it("renders a recoverable error state when the dashboard cannot be loaded", async () => {
     getEventDashboardMock.mockResolvedValue({
       dashboard: null,
+      bootstrap: null,
       error: "Event dashboard is temporarily unavailable.",
     });
 
@@ -83,5 +85,35 @@ describe("EventDashboardPage", () => {
 
     expect(markup).toContain("Event dashboard is temporarily unavailable.");
     expect(markup).toContain("Return to live events");
+  });
+
+  it("renders a bootstrap state when projections are not ready yet", async () => {
+    getEventDashboardMock.mockResolvedValue({
+      dashboard: null,
+      bootstrap: {
+        id: "11111111-1111-1111-1111-111111111111",
+        title: "Cross-border liquidity shock",
+        kind: "geopolitical",
+        status: "active",
+        severity: "critical",
+        uncertaintyLevel: "high",
+        startedAt: "2026-03-19T08:00:00Z",
+        primaryRegion: "EMEA",
+        primaryAssetClass: "rates",
+        updatedAt: "2026-03-19T08:30:00Z",
+      },
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await EventDashboardPage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    );
+
+    expect(markup).toContain("Cross-border liquidity shock");
+    expect(markup).toContain("Analysis is bootstrapping");
+    expect(markup).toContain("Dashboard projection is still being prepared");
+    expect(markup).toContain("rates");
   });
 });

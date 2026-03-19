@@ -36,6 +36,70 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
   const { eventId } = await Promise.resolve(params);
   const feed = await getEventDashboard({ eventId });
 
+  if (feed.bootstrap) {
+    const event = feed.bootstrap;
+
+    return (
+      <main className="page-shell page-shell--home">
+        <section className="event-detail">
+          <div className="event-detail__hero">
+            <p className="eyebrow">Event dashboard</p>
+            <a className="detail-link detail-link--muted" href="/">
+              Back to live events
+            </a>
+            <h1>{event.title}</h1>
+            <div className="event-card__badges">
+              <span className="event-pill">{formatLabel(event.status)}</span>
+              <span className="event-pill event-pill--ghost">{formatLabel(event.kind)}</span>
+              <span className="event-pill event-pill--ghost">{formatLabel(event.severity)}</span>
+            </div>
+            <p className="muted">
+              Dashboard projection is still being prepared. You can already inspect the core event
+              metadata while background analysis catches up.
+            </p>
+          </div>
+
+          <section className="event-detail__grid">
+            <article className="event-detail__panel">
+              <p className="eyebrow">Bootstrap</p>
+              <h2>Analysis is bootstrapping</h2>
+              <dl className="event-card__meta">
+                <div>
+                  <dt>Region</dt>
+                  <dd>{event.primaryRegion ?? "Unassigned"}</dd>
+                </div>
+                <div>
+                  <dt>Asset focus</dt>
+                  <dd>{event.primaryAssetClass ?? "Cross-asset"}</dd>
+                </div>
+                <div>
+                  <dt>Uncertainty</dt>
+                  <dd>{formatLabel(event.uncertaintyLevel)}</dd>
+                </div>
+                <div>
+                  <dt>Updated</dt>
+                  <dd>{formatUpdatedAt(event.updatedAt)}</dd>
+                </div>
+              </dl>
+            </article>
+
+            <article className="event-detail__panel">
+              <p className="eyebrow">Readiness</p>
+              <h2>No projection snapshot yet</h2>
+              <p className="muted">
+                Use the operation status page to monitor workflow progress, then return here for the
+                full dashboard and workbench views.
+              </p>
+              <a className="detail-link" href={`/events/${event.id}/workbench`}>
+                Open workbench
+              </a>
+            </article>
+          </section>
+        </section>
+      </main>
+    );
+  }
+
   if (!feed.dashboard) {
     return (
       <main className="page-shell page-shell--home">
