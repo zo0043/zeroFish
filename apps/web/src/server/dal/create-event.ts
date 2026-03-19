@@ -11,6 +11,7 @@ export type CreateEventInput = {
 
 export type CreateEventResult = {
   eventId: string | null;
+  operationId: string | null;
   error: string | null;
 };
 
@@ -48,18 +49,25 @@ export async function createEvent({
     if (!response.ok) {
       return {
         eventId: null,
+        operationId: null,
         error: "Unable to create the event right now.",
       };
     }
 
-    const payload = (await response.json()) as { event_id?: string | null };
+    const payload = (await response.json()) as {
+      event_id?: string | null;
+      operation_id?: string | null;
+    };
     return {
       eventId: payload.event_id ?? null,
-      error: payload.event_id ? null : "Unable to create the event right now.",
+      operationId: payload.operation_id ?? null,
+      error:
+        payload.event_id && payload.operation_id ? null : "Unable to create the event right now.",
     };
   } catch {
     return {
       eventId: null,
+      operationId: null,
       error: "Unable to create the event right now.",
     };
   }

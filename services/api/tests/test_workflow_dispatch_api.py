@@ -135,6 +135,37 @@ async def test_create_event_idempotency_reuses_same_workflow_id(workflow_api_env
 
 
 @pytest.mark.asyncio
+async def test_get_operation_returns_current_status_for_created_event(workflow_api_env) -> None:
+    client, _, _ = workflow_api_env
+
+    create_response = await client.post(
+        "/api/v1/events",
+        headers={"Idempotency-Key": "get-operation-after-create"},
+        json={
+            "title": "Operation status landing page",
+            "kind": "policy",
+            "initial_evidence_ids": [str(uuid4())],
+        },
+    )
+
+    assert create_response.status_code == 202
+    created = create_response.json()
+
+    operation_response = await client.get(f"/api/v1/operations/{created['operation_id']}")
+
+    assert operation_response.status_code == 200
+    payload = operation_response.json()
+    assert payload["id"] == created["operation_id"]
+    assert payload["kind"] == "event_create"
+    assert payload["target_type"] == "event"
+    assert payload["target_id"] == created["event_id"]
+    assert payload["workflow_id"] == created["workflow_id"]
+    assert payload["status"] == "accepted"
+    assert payload["stage"] == "queued"
+    assert payload["progress"] == 0
+
+
+@pytest.mark.asyncio
 async def test_re_evaluate_event_persists_generated_workflow_id(workflow_api_env) -> None:
     client, session_factory, _ = workflow_api_env
 

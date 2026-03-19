@@ -30,6 +30,7 @@ describe("createEvent", () => {
       }),
     ).resolves.toEqual({
       eventId: "11111111-1111-1111-1111-111111111111",
+      operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
       error: null,
     });
 
@@ -67,6 +68,7 @@ describe("createEvent", () => {
       }),
     ).resolves.toEqual({
       eventId: null,
+      operationId: null,
       error: "Unable to create the event right now.",
     });
   });
