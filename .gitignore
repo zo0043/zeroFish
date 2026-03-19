@@ -12,5 +12,5 @@ node_modules/
 coverage/
 dist/
 build/
+*.tsbuildinfo
 pnpm-lock.yaml
-
