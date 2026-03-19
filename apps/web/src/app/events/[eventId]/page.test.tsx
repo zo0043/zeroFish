@@ -66,6 +66,7 @@ describe("EventDashboardPage", () => {
     expect(markup).toContain("Base case");
     expect(markup).toContain("Central bank press conference");
     expect(markup).toContain("Projection refreshed from the latest baseline snapshot");
+    expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/workbench"');
   });
 
   it("renders a recoverable error state when the dashboard cannot be loaded", async () => {

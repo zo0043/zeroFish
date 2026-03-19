@@ -254,6 +254,24 @@ button {
   padding: 1rem;
 }
 
+.workbench-matrix,
+.workbench-heatmap,
+.workbench-advice {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.workbench-matrix__row {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 1rem;
+}
+
+.workbench-matrix__row h3 {
+  margin: 0 0 0.35rem;
+}
+
 @media (max-width: 720px) {
   .page-shell {
     padding: 1rem;

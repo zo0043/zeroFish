@@ -74,6 +74,9 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
             {dashboard.event.primaryRegion ?? "unassigned"}, asset focus{" "}
             {dashboard.event.primaryAssetClass ?? "cross-asset"}.
           </p>
+          <a className="detail-link" href={`/events/${dashboard.event.id}/workbench`}>
+            Open workbench
+          </a>
         </div>
 
         <section className="event-detail__grid">

@@ -1,0 +1,135 @@
+import React from "react";
+
+import { getEventWorkbench } from "@/server/dal/workbench";
+
+type EventWorkbenchPageProps = {
+  params: Promise<{ eventId: string }> | { eventId: string };
+};
+
+function formatLabel(value: string) {
+  return value.replaceAll("_", " ");
+}
+
+function formatPercent(value: number | null) {
+  if (value === null) {
+    return "Unavailable";
+  }
+
+  return `${Math.round(value * 100)}%`;
+}
+
+export default async function EventWorkbenchPage({ params }: EventWorkbenchPageProps) {
+  const { eventId } = await Promise.resolve(params);
+  const feed = await getEventWorkbench({ eventId });
+
+  if (!feed.workbench) {
+    return (
+      <main className="page-shell page-shell--home">
+        <section className="event-detail">
+          <div className="event-detail__hero">
+            <p className="eyebrow">Event workbench</p>
+            <h1>Workbench unavailable</h1>
+            <p className="event-home__alert">{feed.error ?? "Event workbench is temporarily unavailable."}</p>
+            <a className="detail-link" href={`/events/${eventId}`}>
+              Return to dashboard
+            </a>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const { workbench } = feed;
+
+  return (
+    <main className="page-shell page-shell--home">
+      <section className="event-detail">
+        <div className="event-detail__hero">
+          <p className="eyebrow">Event workbench</p>
+          <a className="detail-link detail-link--muted" href={`/events/${eventId}`}>
+            Back to dashboard
+          </a>
+          <h1>{workbench.branchTree.name}</h1>
+          <p className="muted">
+            Version {workbench.versionId}. Primary branch probability{" "}
+            {formatPercent(workbench.branchTree.probability)}.
+          </p>
+        </div>
+
+        <section className="event-detail__grid">
+          <article className="event-detail__panel">
+            <p className="eyebrow">Group matrix</p>
+            <h2>Reaction grid</h2>
+            <div className="workbench-matrix">
+              {workbench.groupMatrix.map((row) => (
+                <article className="workbench-matrix__row" key={row.groupCode}>
+                  <h3>{row.groupCode}</h3>
+                  <p className="muted">{row.groupState ?? "Unknown state"}</p>
+                  <dl className="event-card__meta">
+                    <div>
+                      <dt>T1D</dt>
+                      <dd>{row.T1D ?? "None"}</dd>
+                    </div>
+                    <div>
+                      <dt>T1M</dt>
+                      <dd>{row.T1M ?? "None"}</dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+          </article>
+
+          <article className="event-detail__panel">
+            <p className="eyebrow">Pricing state</p>
+            <h2>{workbench.pricingState ? formatLabel(workbench.pricingState.state) : "Unavailable"}</h2>
+            <dl className="event-card__meta">
+              <div>
+                <dt>Squeeze risk</dt>
+                <dd>{workbench.pricingState?.squeezeRiskScore ?? "Unavailable"}</dd>
+              </div>
+              <div>
+                <dt>Liquidity fragility</dt>
+                <dd>{workbench.pricingState?.liquidityFragilityScore ?? "Unavailable"}</dd>
+              </div>
+            </dl>
+          </article>
+        </section>
+
+        <section className="event-detail__grid">
+          <article className="event-detail__panel">
+            <p className="eyebrow">Heatmap</p>
+            <h2>Market impact priorities</h2>
+            <div className="workbench-heatmap">
+              {workbench.heatmap.map((item) => (
+                <article className="event-evidence-item" key={`${item.assetKey}-${item.horizon}`}>
+                  <h3>{item.assetKey}</h3>
+                  <p className="muted">
+                    {item.horizon} horizon, direction {formatLabel(item.priceDirection)}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </article>
+
+          <article className="event-detail__panel">
+            <p className="eyebrow">Advice</p>
+            <h2>Current recommendations</h2>
+            <div className="workbench-advice">
+              {workbench.adviceSummary.map((item) => (
+                <article className="event-evidence-item" key={item.id}>
+                  <div className="event-card__badges">
+                    <span className="event-pill event-pill--ghost">{formatLabel(item.type)}</span>
+                    <span className="event-pill event-pill--ghost">{formatLabel(item.reviewStatus)}</span>
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p className="muted">Confidence {Math.round(item.confidence * 100)}%</p>
+                </article>
+              ))}
+            </div>
+          </article>
+        </section>
+      </section>
+    </main>
+  );
+}
