@@ -22,3 +22,11 @@ docker compose -f infra/docker/docker-compose.yml up -d
 docker compose -f infra/docker/docker-compose.yml down
 ```
 
+## Staging dependency stack
+
+For rehearsal/demo environments, use:
+
+```bash
+docker compose -f infra/docker/docker-compose.staging.yml up -d
+docker compose -f infra/docker/docker-compose.staging.yml down
+```

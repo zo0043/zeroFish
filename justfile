@@ -26,3 +26,32 @@ lint-api:
 
 test-api:
     cd services/api && python -m pytest
+
+test-worker:
+    PYTHONPATH=services/workflow-worker python3 -m pytest services/workflow-worker/tests
+
+test-web:
+    npm exec --yes pnpm -- --dir apps/web test
+
+build-web:
+    npm exec --yes pnpm -- --dir apps/web build
+
+typecheck-web:
+    npm exec --yes pnpm -- --dir apps/web typecheck
+
+test-all:
+    just test-api
+    just test-worker
+    just test-web
+
+staging-up:
+    docker compose -f infra/docker/docker-compose.staging.yml up -d
+
+staging-down:
+    docker compose -f infra/docker/docker-compose.staging.yml down
+
+staging-api-smoke:
+    bash scripts/load/api-smoke.sh
+
+staging-workbench-read:
+    bash scripts/load/workbench-read.sh
