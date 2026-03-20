@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
 
@@ -52,15 +55,41 @@ def test_registered_activities_cover_runtime_entrypoints() -> None:
     ]
 
 
+def test_begin_worker_trace_sets_runtime_context() -> None:
+    from app.config import WorkerSettings
+    from app.observability.tracing import begin_worker_trace, get_worker_trace_context, reset_worker_trace
+
+    context, token = begin_worker_trace(
+        WorkerSettings(
+            temporal_task_queue="event-engine-tests",
+        ),
+        correlation_id="corr-123",
+    )
+
+    try:
+        assert context.correlation_id == "corr-123"
+        assert context.task_queue == "event-engine-tests"
+        assert context.service_name == "workflow-worker"
+        assert context.trace_id
+        assert get_worker_trace_context() == context
+    finally:
+        reset_worker_trace(token)
+
+    assert get_worker_trace_context() is None
+
+
 @pytest.mark.asyncio
 async def test_run_worker_builds_temporal_worker_and_starts_it(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.config import WorkerSettings
     from app import main
+    from app.observability.tracing import WorkerTraceContext
+    from app.observability.tracing import get_worker_trace_context
 
-    captured: dict[str, object] = {}
+    captured: dict[str, Any] = {}
 
     async def fake_create_temporal_client(settings: WorkerSettings) -> object:
         captured["client_settings"] = settings
+        captured["trace_context"] = get_worker_trace_context()
         return object()
 
     class FakeWorker:
@@ -70,7 +99,7 @@ async def test_run_worker_builds_temporal_worker_and_starts_it(monkeypatch: pyte
             *,
             task_queue: str,
             workflows: list[type],
-            activities: list[object],
+            activities: list[Callable[..., object]],
         ) -> None:
             captured["client"] = client
             captured["task_queue"] = task_queue
@@ -94,6 +123,9 @@ async def test_run_worker_builds_temporal_worker_and_starts_it(monkeypatch: pyte
     await main.run_worker(settings)
 
     assert captured["client_settings"] == settings
+    trace_context = captured["trace_context"]
+    assert isinstance(trace_context, WorkerTraceContext)
+    assert trace_context.task_queue == "event-engine-tests"
     assert captured["task_queue"] == "event-engine-tests"
     assert captured["workflows"] == [
         "EventIntakeWorkflow",

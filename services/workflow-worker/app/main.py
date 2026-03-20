@@ -28,6 +28,7 @@ from app.activities import (
 )
 from app.config import WorkerSettings, get_settings
 from app.infrastructure.db.session import configure_session_factory, create_session_factory
+from app.observability.tracing import begin_worker_trace, reset_worker_trace
 from app.workflows import EventExperimentWorkflow, EventIntakeWorkflow, EventLifecycleWorkflow, EventReplayWorkflow
 
 
@@ -72,21 +73,27 @@ def get_registered_activities() -> list[object]:
 
 async def run_worker(settings: WorkerSettings | None = None) -> None:
     resolved_settings = settings or get_settings()
+    trace_context, trace_token = begin_worker_trace(resolved_settings)
     configure_session_factory(create_session_factory(resolved_settings))
-    client = await create_temporal_client(resolved_settings)
-    worker = Worker(
-        client,
-        task_queue=resolved_settings.temporal_task_queue,
-        workflows=get_registered_workflows(),
-        activities=get_registered_activities(),
-    )
-    logging.info(
-        "Workflow worker starting for host=%s namespace=%s queue=%s",
-        resolved_settings.temporal_host,
-        resolved_settings.temporal_namespace,
-        resolved_settings.temporal_task_queue,
-    )
-    await worker.run()
+    try:
+        client = await create_temporal_client(resolved_settings)
+        worker = Worker(
+            client,
+            task_queue=resolved_settings.temporal_task_queue,
+            workflows=get_registered_workflows(),
+            activities=get_registered_activities(),
+        )
+        logging.info(
+            "Workflow worker starting for host=%s namespace=%s queue=%s trace_id=%s correlation_id=%s",
+            resolved_settings.temporal_host,
+            resolved_settings.temporal_namespace,
+            resolved_settings.temporal_task_queue,
+            trace_context.trace_id,
+            trace_context.correlation_id,
+        )
+        await worker.run()
+    finally:
+        reset_worker_trace(trace_token)
 
 
 async def main() -> None:
