@@ -1,5 +1,7 @@
 import React from "react";
 
+import { AdviceApprovalPanelClient } from "@/components/risk/AdviceApprovalPanelClient";
+import { routes } from "@/lib/routes";
 import { getEventWorkbench } from "@/server/dal/workbench";
 
 type EventWorkbenchPageProps = {
@@ -30,7 +32,7 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
             <p className="eyebrow">Event workbench</p>
             <h1>Workbench unavailable</h1>
             <p className="event-home__alert">{feed.error ?? "Event workbench is temporarily unavailable."}</p>
-            <a className="detail-link" href={`/events/${eventId}`}>
+            <a className="detail-link" href={routes.events.detail(eventId)}>
               Return to dashboard
             </a>
           </div>
@@ -46,7 +48,7 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
       <section className="event-detail">
         <div className="event-detail__hero">
           <p className="eyebrow">Event workbench</p>
-          <a className="detail-link detail-link--muted" href={`/events/${eventId}`}>
+          <a className="detail-link detail-link--muted" href={routes.events.detail(eventId)}>
             Back to dashboard
           </a>
           <h1>{workbench.branchTree.name}</h1>
@@ -124,6 +126,11 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
                   </div>
                   <h3>{item.title}</h3>
                   <p className="muted">Confidence {Math.round(item.confidence * 100)}%</p>
+                  <AdviceApprovalPanelClient
+                    advice={item}
+                    eventId={workbench.eventId}
+                    versionId={workbench.versionId}
+                  />
                 </article>
               ))}
             </div>

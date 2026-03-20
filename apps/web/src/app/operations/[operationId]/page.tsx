@@ -1,6 +1,7 @@
 import React from "react";
 
 import { submitCancelOperation } from "./actions";
+import { routes } from "@/lib/routes";
 import { getOperationStatus } from "@/server/dal/operation";
 
 type OperationStatusPageProps = {
@@ -47,7 +48,7 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
             <p className="eyebrow">Operation status</p>
             <h1>Status unavailable</h1>
             <p className="event-home__alert">{feed.error ?? "Operation status is temporarily unavailable."}</p>
-            <a className="detail-link" href="/">
+            <a className="detail-link" href={routes.home()}>
               Return to live events
             </a>
           </div>
@@ -57,15 +58,15 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
   }
 
   const { operation } = feed;
-  const eventHref = operation.targetType === "event" ? `/events/${operation.targetId}` : null;
-  const workbenchHref = operation.targetType === "event" ? `/events/${operation.targetId}/workbench` : null;
+  const eventHref = operation.targetType === "event" ? routes.events.detail(operation.targetId) : null;
+  const workbenchHref = operation.targetType === "event" ? routes.events.workbench(operation.targetId) : null;
 
   return (
     <main className="page-shell page-shell--home">
       <section className="event-detail">
         <div className="event-detail__hero">
           <p className="eyebrow">Operation status</p>
-          <a className="detail-link detail-link--muted" href="/">
+          <a className="detail-link detail-link--muted" href={routes.home()}>
             Back to live events
           </a>
           <h1>{formatLabel(operation.kind)}</h1>

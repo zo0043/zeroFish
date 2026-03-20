@@ -1,6 +1,7 @@
 import React from "react";
 
 import { submitCreateEvent } from "./actions";
+import { routes } from "@/lib/routes";
 
 type NewEventPageProps = {
   searchParams: Promise<{ error?: string }> | { error?: string };
@@ -14,7 +15,7 @@ export default async function NewEventPage({ searchParams }: NewEventPageProps) 
       <section className="event-create">
         <div className="event-create__hero">
           <p className="eyebrow">zeroFish MVP</p>
-          <a className="detail-link detail-link--muted" href="/">
+          <a className="detail-link detail-link--muted" href={routes.home()}>
             Back to live events
           </a>
           <h1>Create live event</h1>

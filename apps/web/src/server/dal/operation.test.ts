@@ -74,4 +74,19 @@ describe("getOperationStatus", () => {
       error: "Operation status is temporarily unavailable.",
     });
   });
+
+  it("returns a page-friendly error when the operation request throws", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("network down"));
+
+    await expect(
+      getOperationStatus({
+        operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        fetchImpl,
+        baseUrl: "http://127.0.0.1:8000",
+      }),
+    ).resolves.toEqual({
+      operation: null,
+      error: "Operation status is temporarily unavailable.",
+    });
+  });
 });

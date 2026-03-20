@@ -1,5 +1,6 @@
 import React from "react";
 
+import { routes } from "@/lib/routes";
 import { getEventDashboard } from "@/server/dal/dashboard";
 
 type EventDashboardPageProps = {
@@ -44,7 +45,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
         <section className="event-detail">
           <div className="event-detail__hero">
             <p className="eyebrow">Event dashboard</p>
-            <a className="detail-link detail-link--muted" href="/">
+            <a className="detail-link detail-link--muted" href={routes.home()}>
               Back to live events
             </a>
             <h1>{event.title}</h1>
@@ -90,7 +91,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
                 Use the operation status page to monitor workflow progress, then return here for the
                 full dashboard and workbench views.
               </p>
-              <a className="detail-link" href={`/events/${event.id}/workbench`}>
+              <a className="detail-link" href={routes.events.workbench(event.id)}>
                 Open workbench
               </a>
             </article>
@@ -108,7 +109,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
             <p className="eyebrow">Event dashboard</p>
             <h1>Dashboard unavailable</h1>
             <p className="event-home__alert">{feed.error ?? "Event dashboard is temporarily unavailable."}</p>
-            <a className="detail-link" href="/">
+            <a className="detail-link" href={routes.home()}>
               Return to live events
             </a>
           </div>
@@ -124,7 +125,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
       <section className="event-detail">
         <div className="event-detail__hero">
           <p className="eyebrow">Event dashboard</p>
-          <a className="detail-link detail-link--muted" href="/">
+          <a className="detail-link detail-link--muted" href={routes.home()}>
             Back to live events
           </a>
           <h1>{dashboard.event.title}</h1>
@@ -138,7 +139,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
             {dashboard.event.primaryRegion ?? "unassigned"}, asset focus{" "}
             {dashboard.event.primaryAssetClass ?? "cross-asset"}.
           </p>
-          <a className="detail-link" href={`/events/${dashboard.event.id}/workbench`}>
+          <a className="detail-link" href={routes.events.workbench(dashboard.event.id)}>
             Open workbench
           </a>
         </div>
