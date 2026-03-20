@@ -10,6 +10,7 @@ from app.application.core_records import (
     reject_advice as reject_advice_record,
 )
 from app.contracts import AdviceCard, ApproveAdviceRequest, RejectAdviceRequest
+from app.infrastructure.auth.rbac import require_advice_review_access
 
 router = APIRouter(prefix="/api/v1/advice", tags=["Advice"])
 
@@ -27,6 +28,7 @@ async def approve_advice(
     idempotency_key: IdempotencyKeyDep,
 ) -> AdviceCard:
     _ = idempotency_key
+    require_advice_review_access(principal)
     return await approve_advice_record(session, principal, advice_id, request)
 
 
@@ -43,4 +45,5 @@ async def reject_advice(
     idempotency_key: IdempotencyKeyDep,
 ) -> AdviceCard:
     _ = idempotency_key
+    require_advice_review_access(principal)
     return await reject_advice_record(session, principal, advice_id, request)

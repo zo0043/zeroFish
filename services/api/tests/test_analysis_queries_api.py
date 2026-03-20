@@ -249,7 +249,7 @@ async def _seed_analysis_records(
                     invalidation_conditions={"macro": "dovish surprise"},
                     major_risks=["short squeeze"],
                     confidence=0.79,
-                    review_status=ReviewStatus.DRAFT,
+                    review_status=ReviewStatus.REVIEW_REQUIRED,
                 ),
                 AdviceCard(
                     event_id=event.id,
@@ -265,8 +265,7 @@ async def _seed_analysis_records(
                     invalidation_conditions={"fx": "coordinated liquidity support"},
                     major_risks=["policy intervention"],
                     confidence=0.58,
-                    review_status=ReviewStatus.APPROVED,
-                    reviewed_by="risk-chair",
+                    review_status=ReviewStatus.REVIEW_REQUIRED,
                 ),
             ]
         )
@@ -336,7 +335,7 @@ async def test_analysis_query_endpoints_honor_basic_filters(analysis_api_env) ->
     )
     advice_response = await client.get(
         f"/api/v1/events/{event_id}/advice",
-        params={"output_mode": "research", "review_status": "draft"},
+        params={"output_mode": "research", "review_status": "review_required"},
     )
 
     assert group_response.status_code == 200
@@ -555,3 +554,59 @@ async def test_reject_advice_updates_review_status_and_reason(analysis_api_env) 
         assert advice is not None
         assert advice.review_status == ReviewStatus.REJECTED
         assert advice.reviewed_by == principal.user_id
+
+
+@pytest.mark.asyncio
+async def test_get_pricing_state_returns_404_when_no_assessment_exists(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+
+    from app.domain.enums import BranchKind, EventKind, EventStatus, Severity, UncertaintyLevel
+    from app.infrastructure.db.models import Event, EventVersion, ScenarioBranch
+
+    async with session_factory() as session:
+        event = Event(
+            workspace_id=principal.workspace_id,
+            title="Missing pricing state",
+            slug="missing-pricing-state",
+            kind=EventKind.POLICY,
+            status=EventStatus.ACTIVE,
+            severity=Severity.MEDIUM,
+            uncertainty_level=UncertaintyLevel.MEDIUM,
+            created_by=principal.user_id,
+        )
+        session.add(event)
+        await session.flush()
+
+        version = EventVersion(
+            event_id=event.id,
+            version_no=1,
+            source_type="system",
+            summary="Version without pricing state",
+            change_summary="No pricing assessment seeded",
+            created_by=principal.user_id,
+        )
+        branch = ScenarioBranch(
+            event_id=event.id,
+            branch_kind=BranchKind.BASE,
+            name="Base branch",
+            description="Branch without pricing state",
+            branch_depth=0,
+            is_primary=True,
+            is_active=True,
+            trigger_conditions={},
+            invalidation_conditions={},
+            time_window={},
+            current_probability=0.6,
+            current_confidence=0.5,
+        )
+        session.add_all([version, branch])
+        await session.flush()
+
+        event.latest_version_id = version.id
+        event.current_primary_branch_id = branch.id
+        await session.commit()
+        event_id = event.id
+
+    response = await client.get(f"/api/v1/events/{event_id}/pricing-state")
+
+    assert response.status_code == 404

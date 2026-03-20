@@ -19,6 +19,15 @@ if config.config_file_name is not None:
 settings = get_settings()
 config.set_main_option("sqlalchemy.url", settings.database_url)
 target_metadata = Base.metadata
+SQLITE_SCHEMA_TRANSLATE_MAP = {
+    "event_core": None,
+    "scenario": None,
+    "audit": None,
+    "evidence": None,
+    "analysis": None,
+    "advice": None,
+    "read_models": None,
+}
 
 
 def run_migrations_offline() -> None:
@@ -37,6 +46,9 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
+    if connection.dialect.name == "sqlite":
+        connection = connection.execution_options(schema_translate_map=SQLITE_SCHEMA_TRANSLATE_MAP)
+
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

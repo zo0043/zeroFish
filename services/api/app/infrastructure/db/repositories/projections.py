@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import select
@@ -64,6 +65,7 @@ class ProjectionRepository(Repository[EventDashboardProjection]):
         projection.baseline_summary = payload.baseline_summary
         projection.top_evidence_summary = payload.top_evidence_summary
         projection.latest_change_summary = payload.latest_change_summary
+        projection.updated_at = datetime.now(timezone.utc)
         await self.flush()
         return projection
 
@@ -101,6 +103,7 @@ class ProjectionRepository(Repository[EventDashboardProjection]):
         projection.pricing_state_summary = payload.pricing_state_summary
         projection.heatmap_summary = payload.heatmap_summary
         projection.advice_summary = payload.advice_summary
+        projection.updated_at = datetime.now(timezone.utc)
         await self.flush()
         return projection
 

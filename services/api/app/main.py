@@ -3,11 +3,12 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.infrastructure.db.session import SessionLocal, dispose_engine
+from app.infrastructure.observability import bind_trace_context
 from app.infrastructure.outbox.relay import OutboxRelay
 from app.openapi import load_contract_openapi
 
@@ -38,6 +39,27 @@ app = FastAPI(
     summary="FastAPI route skeleton generated from the initial OpenAPI contract.",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def trace_request(request: Request, call_next):
+    lowered_headers = {key.lower(): value for key, value in request.headers.items()}
+    trace_headers = {
+        "X-Request-ID": lowered_headers["x-request-id"]
+        if "x-request-id" in lowered_headers
+        else None,
+        "X-Correlation-ID": lowered_headers["x-correlation-id"]
+        if "x-correlation-id" in lowered_headers
+        else None,
+        "X-Trace-ID": lowered_headers["x-trace-id"] if "x-trace-id" in lowered_headers else None,
+    }
+    with bind_trace_context({key: value for key, value in trace_headers.items() if value is not None}) as trace_context:
+        response = await call_next(request)
+    for header_name, header_value in trace_context.as_headers().items():
+        response.headers[header_name] = header_value
+    return response
+
+
 app.include_router(api_router)
 
 

@@ -105,6 +105,63 @@ async def test_event_stream_emits_bus_published_messages(streaming_env) -> None:
 
 
 @pytest.mark.asyncio
+async def test_event_stream_skips_last_event_id_on_reconnect(streaming_env) -> None:
+    _, _, principal = streaming_env
+
+    from app.api.routes.streams import stream_event_updates
+    from app.infrastructure.streaming.sse_bus import SseMessage, get_sse_bus
+
+    event_id = uuid4()
+    bus = get_sse_bus()
+    response = await stream_event_updates(event_id, principal, last_event_id="evt-msg-1")
+
+    reader_task = asyncio.create_task(anext(response.body_iterator))
+    await asyncio.sleep(0.05)
+    await bus.publish_event(
+        event_id,
+        SseMessage(
+            event="event.version.created",
+            id="evt-msg-1",
+            data={"event_id": str(event_id), "version_no": 2},
+        ),
+    )
+    await bus.publish_event(
+        event_id,
+        SseMessage(
+            event="event.version.created",
+            id="evt-msg-2",
+            data={"event_id": str(event_id), "version_no": 3},
+        ),
+    )
+    chunk = await asyncio.wait_for(reader_task, timeout=1)
+    if isinstance(chunk, bytes):
+        chunk = chunk.decode()
+
+    assert "id: evt-msg-1" not in chunk
+    assert "id: evt-msg-2" in chunk
+    assert '"version_no": 3' in chunk
+
+    await response.body_iterator.aclose()
+
+
+@pytest.mark.asyncio
+async def test_event_stream_emits_heartbeat_when_idle(streaming_env) -> None:
+    _, _, principal = streaming_env
+
+    from app.api.routes.streams import _event_stream
+
+    event_id = uuid4()
+    body_iterator = _event_stream(event_id, heartbeat_interval=0.01)
+    chunk = await asyncio.wait_for(anext(body_iterator), timeout=1)
+    if isinstance(chunk, bytes):
+        chunk = chunk.decode()
+
+    assert chunk == ": heartbeat\n\n"
+
+    await body_iterator.aclose()
+
+
+@pytest.mark.asyncio
 async def test_consume_pending_outbox_publishes_to_event_and_operation_channels(streaming_env) -> None:
     _, session_factory, principal = streaming_env
 

@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from app.api.dependencies import DbSessionDep, IdempotencyKeyDep, PaginationDep, PrincipalDep
+from app.application.audit import list_event_audit_entries
 from app.application.core_records import (
     attach_evidence as attach_evidence_record,
     change_event_status,
@@ -14,7 +15,6 @@ from app.application.core_records import (
     get_event_dashboard as get_event_dashboard_record,
     get_event_resource,
     get_event_timeline as get_event_timeline_record,
-    list_audit_entries_placeholder,
     list_event_versions as list_event_versions_record,
     list_events as list_events_record,
     re_evaluate_event as re_evaluate_event_record,
@@ -35,6 +35,13 @@ from app.contracts import (
     ResumeEventRequest,
     Severity,
     TimelineResponse,
+)
+from app.infrastructure.auth.rbac import (
+    require_audit_access,
+    require_evidence_attachment_access,
+    require_event_creation_access,
+    require_event_status_change_access,
+    require_re_evaluation_access,
 )
 
 router = APIRouter(prefix="/api/v1/events")
@@ -67,6 +74,7 @@ async def create_event(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    require_event_creation_access(principal)
     return await create_event_record(session, principal, request, idempotency_key)
 
 
@@ -136,7 +144,8 @@ async def get_event_audit(
     principal: PrincipalDep,
     pagination: PaginationDep,
 ) -> AuditLogListResponse:
-    return await list_audit_entries_placeholder(session, principal, event_id, pagination)
+    require_audit_access(principal)
+    return await list_event_audit_entries(session, principal, event_id, pagination)
 
 
 @router.post(
@@ -153,6 +162,7 @@ async def attach_evidence(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    require_evidence_attachment_access(principal)
     return await attach_evidence_record(session, principal, event_id, request, idempotency_key)
 
 
@@ -170,6 +180,7 @@ async def re_evaluate_event(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    require_re_evaluation_access(principal)
     return await re_evaluate_event_record(
         session,
         principal,
@@ -192,6 +203,7 @@ async def freeze_event(
     principal: PrincipalDep,
     request: FreezeEventRequest | None = None,
 ) -> AcceptedOperationResponse:
+    require_event_status_change_access(principal)
     reason = request.reason if request else None
     return await change_event_status(session, principal, event_id, EventStatus.FROZEN, reason)
 
@@ -209,5 +221,6 @@ async def resume_event(
     principal: PrincipalDep,
     request: ResumeEventRequest | None = None,
 ) -> AcceptedOperationResponse:
+    require_event_status_change_access(principal)
     reason = request.reason if request else None
     return await change_event_status(session, principal, event_id, EventStatus.ACTIVE, reason)

@@ -109,3 +109,29 @@ async def test_outbox_relay_stop_is_safe_before_start(relay_env) -> None:
     async with session_factory() as session:
         rows = list((await session.execute(select(1))).all())
         assert rows == [(1,)]
+
+
+def test_outbox_contracts_include_structured_event_audit_payload() -> None:
+    from app.domain.enums import OutboxEventType
+    from app.infrastructure.db.outbox_contracts import OUTBOX_EVENT_PAYLOAD_TYPES, EventAuditLoggedPayload
+
+    assert OUTBOX_EVENT_PAYLOAD_TYPES[OutboxEventType.EVENT_AUDIT_LOGGED] is EventAuditLoggedPayload
+
+    payload = EventAuditLoggedPayload(
+        event_id=UUID("00000000-0000-0000-0000-000000000111"),
+        audit_log_id=UUID("00000000-0000-0000-0000-000000000222"),
+        action="advice.review.changed",
+        target_type="event",
+        target_id="00000000-0000-0000-0000-000000000111",
+        triggered_by="auditor-1",
+    )
+
+    dumped = payload.model_dump(mode="json")
+    assert dumped == {
+        "event_id": "00000000-0000-0000-0000-000000000111",
+        "audit_log_id": "00000000-0000-0000-0000-000000000222",
+        "action": "advice.review.changed",
+        "target_type": "event",
+        "target_id": "00000000-0000-0000-0000-000000000111",
+        "triggered_by": "auditor-1",
+    }

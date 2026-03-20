@@ -37,6 +37,14 @@ class BranchUpdatedPayload(OutboxPayload):
     branch_kind: str | None = None
 
 
+class EventAuditLoggedPayload(OutboxPayload):
+    event_id: UUID
+    audit_log_id: UUID
+    action: str
+    target_type: str
+    target_id: str
+
+
 class GroupReactionCreatedPayload(OutboxPayload):
     event_id: UUID
     event_version_id: UUID
@@ -78,6 +86,7 @@ OUTBOX_EVENT_PAYLOAD_TYPES: dict[OutboxEventType, type[OutboxPayload]] = {
     OutboxEventType.EVENT_VERSION_CREATED: EventVersionCreatedPayload,
     OutboxEventType.EVENT_STATE_CHANGED: EventStateChangedPayload,
     OutboxEventType.BRANCH_UPDATED: BranchUpdatedPayload,
+    OutboxEventType.EVENT_AUDIT_LOGGED: EventAuditLoggedPayload,
     OutboxEventType.GROUP_REACTION_CREATED: GroupReactionCreatedPayload,
     OutboxEventType.PRICING_ASSESSMENT_CREATED: PricingAssessmentCreatedPayload,
     OutboxEventType.ADVICE_REVIEW_CHANGED: AdviceReviewChangedPayload,

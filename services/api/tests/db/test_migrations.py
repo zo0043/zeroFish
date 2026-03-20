@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+from alembic import command
 from alembic.config import Config
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
@@ -103,3 +104,40 @@ def test_migrations_upgrade_and_downgrade_round_trip() -> None:
 
     assert inspect(connection).get_table_names() == []
     connection.close()
+
+
+def test_migrations_can_upgrade_to_head_after_downgrade_and_repeat_without_errors(tmp_path, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    database_path = tmp_path / "migration-repeat.db"
+    database_url = f"sqlite+aiosqlite:///{database_path}"
+    monkeypatch.setenv("API_DATABASE_URL", database_url)
+    get_settings.cache_clear()
+
+    config = Config(str(SERVICE_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(SERVICE_DIR / "alembic"))
+
+    command.upgrade(config, "head")
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")
+
+    engine = create_engine(f"sqlite:///{database_path}")
+    connection = engine.connect().execution_options(schema_translate_map=SCHEMA_TRANSLATE_MAP)
+    tables_after_reupgrade = set(inspect(connection).get_table_names())
+    assert {
+        "events",
+        "event_versions",
+        "scenario_branches",
+        "operations",
+        "outbox_events",
+        "event_dashboard_projection",
+        "event_workbench_projection",
+    }.issubset(tables_after_reupgrade)
+
+    command.upgrade(config, "head")
+
+    tables_after_repeat_upgrade = set(inspect(connection).get_table_names())
+    assert tables_after_repeat_upgrade == tables_after_reupgrade
+
+    connection.close()
+    get_settings.cache_clear()

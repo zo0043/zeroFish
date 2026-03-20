@@ -1,22 +1,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Annotated
-from uuid import UUID
-
-from fastapi import Depends, Header, Query
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, get_settings
+from app.infrastructure.auth.oidc import (
+    OidcAuthenticationError,
+    OidcConfigurationError,
+    OidcPrincipalResolver,
+)
+from app.infrastructure.auth.principal import Principal
 from app.infrastructure.db.session import get_db_session
-
-
-class Principal(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    user_id: str
-    workspace_id: UUID = UUID("00000000-0000-0000-0000-000000000001")
-    roles: list[str] = Field(default_factory=lambda: ["admin"])
 
 
 @dataclass(slots=True)
@@ -25,9 +22,28 @@ class PaginationParams:
     limit: int
 
 
-async def get_current_principal() -> Principal:
-    # TODO: replace with OIDC-backed session resolution.
-    return Principal(user_id="stub-user")
+@lru_cache(maxsize=1)
+def get_oidc_principal_resolver() -> OidcPrincipalResolver:
+    return OidcPrincipalResolver(settings=get_settings())
+
+
+async def get_current_principal(request: Request) -> Principal:
+    settings = get_settings()
+    if not settings.auth_enabled:
+        return Principal(user_id="stub-user")
+
+    try:
+        return get_oidc_principal_resolver().resolve_request_principal(request)
+    except OidcAuthenticationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication credentials were invalid or missing.",
+        ) from exc
+    except OidcConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication is not configured correctly.",
+        ) from exc
 
 
 async def get_pagination(
@@ -47,3 +63,4 @@ PrincipalDep = Annotated[Principal, Depends(get_current_principal)]
 PaginationDep = Annotated[PaginationParams, Depends(get_pagination)]
 IdempotencyKeyDep = Annotated[str, Depends(get_idempotency_key)]
 DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]

@@ -146,6 +146,7 @@ class OutboxEventType(str, Enum):
     EVENT_VERSION_CREATED = "event.version.created"
     EVENT_STATE_CHANGED = "event.state.changed"
     BRANCH_UPDATED = "branch.updated"
+    EVENT_AUDIT_LOGGED = "event.audit.logged"
     GROUP_REACTION_CREATED = "group.reaction.created"
     PRICING_ASSESSMENT_CREATED = "pricing.assessment.created"
     ADVICE_REVIEW_CHANGED = "advice.review.changed"

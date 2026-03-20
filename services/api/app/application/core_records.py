@@ -11,6 +11,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import PaginationParams, Principal
+from app.infrastructure.auth.rbac import require_advice_review_access
 from app.contracts import (
     AcceptedOperationResponse,
     AdviceCard as AdviceCardResponse,
@@ -1071,7 +1072,19 @@ async def change_event_status(
     workflow_dispatcher: WorkflowDispatcher | None = None,
 ) -> AcceptedOperationResponse:
     event = await get_event(session, principal, event_id)
+    if event.status == new_status:
+        raise _conflict(f"event is already {new_status.value}")
     operation_kind = "event_freeze" if new_status == EventStatus.FROZEN else "event_resume"
+    existing_operation_stmt = select(Operation).where(
+        Operation.workspace_id == principal.workspace_id,
+        Operation.target_type == "event",
+        Operation.target_id == str(event.id),
+        Operation.kind == operation_kind,
+        Operation.status.in_((OperationStatus.ACCEPTED, OperationStatus.RUNNING)),
+    )
+    existing_operation = (await session.execute(existing_operation_stmt)).scalar_one_or_none()
+    if existing_operation is not None:
+        raise _conflict(f"{operation_kind} already in progress")
     operation = Operation(
         workspace_id=principal.workspace_id,
         kind=operation_kind,
@@ -1318,24 +1331,6 @@ async def list_market_impacts_empty() -> MarketImpactListResponse:
     return MarketImpactListResponse(items=[])
 
 
-async def get_pricing_state_placeholder(
-    session: AsyncSession,
-    principal: Principal,
-    event_id: UUID,
-) -> PricingStateResponse:
-    event = await get_event(session, principal, event_id)
-    branch_id = event.current_primary_branch_id or UUID("00000000-0000-0000-0000-000000000000")
-    version_id = event.latest_version_id or UUID("00000000-0000-0000-0000-000000000000")
-    return PricingStateResponse(
-        id=UUID("00000000-0000-0000-0000-000000000000"),
-        event_id=event.id,
-        event_version_id=version_id,
-        branch_id=branch_id,
-        state="unpriced",
-        created_at=event.updated_at,
-    )
-
-
 async def list_group_reactions(
     session: AsyncSession,
     principal: Principal,
@@ -1381,7 +1376,7 @@ async def get_pricing_state(
     stmt = stmt.order_by(PricingStateAssessment.created_at.desc()).limit(1)
     assessment = (await session.execute(stmt)).scalar_one_or_none()
     if assessment is None:
-        return await get_pricing_state_placeholder(session, principal, event_id)
+        raise _not_found("pricing_state", event.id)
     return PricingStateResponse.model_validate(assessment)
 
 
@@ -1511,7 +1506,10 @@ async def _change_advice_review_status(
     reason: str | None = None,
     comment: str | None = None,
 ) -> AdviceCardResponse:
+    require_advice_review_access(principal)
     advice = await _get_advice_card(session, principal, advice_id)
+    if advice.review_status != ReviewStatus.REVIEW_REQUIRED:
+        raise _conflict("advice is not awaiting review")
     if output_mode is not None and advice.output_mode != output_mode:
         raise _conflict("advice output mode does not match requested approval scope")
 

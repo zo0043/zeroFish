@@ -166,6 +166,37 @@ async def test_get_operation_returns_current_status_for_created_event(workflow_a
 
 
 @pytest.mark.asyncio
+async def test_get_operation_rejects_cross_workspace_access(workflow_api_env) -> None:
+    client, _, principal = workflow_api_env
+
+    create_response = await client.post(
+        "/api/v1/events",
+        headers={"Idempotency-Key": "get-operation-cross-workspace-create"},
+        json={
+            "title": "Cross workspace operation visibility",
+            "kind": "policy",
+            "initial_evidence_ids": [str(uuid4())],
+        },
+    )
+
+    assert create_response.status_code == 202
+    operation_id = create_response.json()["operation_id"]
+
+    async def override_principal() -> Principal:
+        return Principal(
+            user_id="foreign-workspace-user",
+            workspace_id=UUID("00000000-0000-0000-0000-000000000999"),
+            roles=principal.roles,
+        )
+
+    app.dependency_overrides[get_current_principal] = override_principal
+
+    response = await client.get(f"/api/v1/operations/{operation_id}")
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_get_event_resource_returns_created_event_without_projection(workflow_api_env) -> None:
     client, _, _ = workflow_api_env
 
@@ -473,6 +504,30 @@ async def test_freeze_and_resume_signal_lifecycle_workflow(
         ]
         assert [operation.stage for operation in operations] == ["queued", "queued"]
         assert [operation.progress for operation in operations] == [0, 0]
+
+
+@pytest.mark.asyncio
+async def test_freeze_rejects_illegal_second_transition(workflow_api_env) -> None:
+    client, _, _ = workflow_api_env
+
+    create_response = await client.post(
+        "/api/v1/events",
+        headers={"Idempotency-Key": "freeze-illegal-create"},
+        json={
+            "title": "Freeze illegal transition",
+            "kind": "policy",
+            "initial_evidence_ids": [str(uuid4())],
+        },
+    )
+
+    assert create_response.status_code == 202
+    event_id = create_response.json()["event_id"]
+
+    first = await client.post(f"/api/v1/events/{event_id}/freeze")
+    second = await client.post(f"/api/v1/events/{event_id}/freeze")
+
+    assert first.status_code == 202
+    assert second.status_code == 409
 
 
 @pytest.mark.asyncio

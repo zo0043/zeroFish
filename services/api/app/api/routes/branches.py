@@ -17,6 +17,7 @@ from app.contracts import (
     ScenarioBranch,
     UpdateBranchRequest,
 )
+from app.infrastructure.auth.rbac import require_branch_modification_access
 
 router = APIRouter(prefix="/api/v1/events", tags=["Branches"])
 
@@ -48,6 +49,7 @@ async def create_branch(
     request: CreateBranchRequest,
     principal: PrincipalDep,
 ) -> AcceptedOperationResponse:
+    require_branch_modification_access(principal)
     return await create_branch_record(session, principal, event_id, request)
 
 
@@ -63,4 +65,5 @@ async def update_branch(
     request: UpdateBranchRequest,
     principal: PrincipalDep,
 ) -> ScenarioBranch:
+    require_branch_modification_access(principal)
     return await update_branch_record(session, principal, event_id, branch_id, request)
