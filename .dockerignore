@@ -1,0 +1,9 @@
+.git
+.sisyphus
+.worktrees
+node_modules
+apps/web/node_modules
+packages/contracts/node_modules
+apps/web/test-results
+__pycache__
+.pytest_cache
