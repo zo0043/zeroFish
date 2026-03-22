@@ -1,15 +1,18 @@
 import React from "react";
+import { redirect } from "next/navigation";
 
 import UnauthorizedView from "@/app/unauthorized";
 import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
-import { canReviewAdvice, canViewAudit } from "@/server/auth/permissions";
+import { canModifyBranch, canReviewAdvice, canViewAudit } from "@/server/auth/permissions";
+import { createExperiment } from "@/server/dal/create-experiment";
 import {
   approveAdviceReview,
   getEventWorkbench,
   rejectAdviceReview,
   type AdviceReviewActionResult,
+  type WorkbenchBranchTreeViewModel,
 } from "@/server/dal/workbench";
 
 type EventWorkbenchPageProps = {
@@ -28,6 +31,10 @@ function formatPercent(value: number | null) {
   return `${Math.round(value * 100)}%`;
 }
 
+function collectExperimentBranches(branch: WorkbenchBranchTreeViewModel): WorkbenchBranchTreeViewModel[] {
+  return branch.children.flatMap((child) => [child, ...collectExperimentBranches(child)]);
+}
+
 async function approveAdviceReviewAction(adviceId: string, outputMode: string): Promise<AdviceReviewActionResult> {
   "use server";
 
@@ -38,6 +45,33 @@ async function rejectAdviceReviewAction(adviceId: string, reason: string): Promi
   "use server";
 
   return rejectAdviceReview({ adviceId, reason });
+}
+
+async function launchExperimentAction(eventId: string, versionId: string, primaryBranchId: string, formData: FormData): Promise<void> {
+  "use server";
+
+  const name = String(formData.get("name") ?? "").trim();
+  const probabilityRaw = String(formData.get("branchProbability") ?? "").trim();
+  const branchProbability = probabilityRaw ? Number(probabilityRaw) : null;
+
+  if (!name) {
+    return;
+  }
+  if (branchProbability !== null && (Number.isNaN(branchProbability) || branchProbability < 0 || branchProbability > 1)) {
+    return;
+  }
+
+  const result = await createExperiment({
+    eventId,
+    versionId,
+    primaryBranchId,
+    name,
+    branchProbability,
+  });
+
+  if (result.operationId) {
+    redirect(routes.operationDetail(result.operationId));
+  }
 }
 
 export default async function EventWorkbenchPage({ params }: EventWorkbenchPageProps) {
@@ -68,8 +102,11 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
   }
 
   const { workbench } = feed;
+  const primaryBranch = workbench.branchTree;
   const reviewAdviceEnabled = canReviewAdvice(session);
   const viewAuditEnabled = canViewAudit(session);
+  const launchExperimentEnabled = canModifyBranch(session) && Boolean(primaryBranch.id && workbench.versionId);
+  const experimentBranches = collectExperimentBranches(workbench.branchTree).filter((branch) => branch.compareContext);
 
   return (
     <main className="page-shell page-shell--home">
@@ -89,7 +126,38 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
               Open audit trail
             </a>
           ) : null}
+          {experimentBranches.length > 0 ? (
+            <div className="operation-links">
+              {experimentBranches.map((branch) => (
+                <a
+                  key={branch.id}
+                  className="detail-link"
+                  href={routes.eventCompare(eventId, branch.compareContext!.branchId, branch.compareContext!.versionId)}
+                >
+                  Compare {branch.name}
+                </a>
+              ))}
+            </div>
+          ) : null}
         </div>
+
+        {launchExperimentEnabled ? (
+          <section className="event-detail__panel">
+            <p className="eyebrow">Experiments</p>
+            <h2>Run experiment</h2>
+            <form action={launchExperimentAction.bind(null, eventId, workbench.versionId, primaryBranch.id)} className="event-create__form">
+              <label className="event-create__field">
+                <span>Name</span>
+                <input name="name" placeholder="Dollar squeeze what-if" required type="text" />
+              </label>
+              <label className="event-create__field">
+                <span>Primary branch probability</span>
+                <input name="branchProbability" defaultValue={primaryBranch.probability ?? ""} max="1" min="0" step="0.01" type="number" />
+              </label>
+              <button className="primary-button" type="submit">Run experiment</button>
+            </form>
+          </section>
+        ) : null}
 
         <section className="event-detail__grid">
           <article className="event-detail__panel">
