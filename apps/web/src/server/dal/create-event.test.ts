@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerSession } from "@/server/auth/__init__";
 
@@ -12,8 +12,14 @@ const session: ServerSession = {
   bearerToken: null,
 };
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("createEvent", () => {
   it("posts the MVP create payload and returns the accepted event id", async () => {
+    vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
+
     const fetchImpl = vi.fn().mockResolvedValue({
       ok: true,
       json: vi.fn().mockResolvedValue({
@@ -24,10 +30,7 @@ describe("createEvent", () => {
       }),
     });
 
-    const uuidFactory = vi
-      .fn()
-      .mockReturnValueOnce("22222222-2222-2222-2222-222222222222")
-      .mockReturnValueOnce("33333333-3333-3333-3333-333333333333");
+    const uuidFactory = vi.fn().mockReturnValueOnce("22222222-2222-2222-2222-222222222222");
 
     await expect(
       createEvent({
@@ -56,7 +59,6 @@ describe("createEvent", () => {
         body: JSON.stringify({
           title: "Central bank surprise guidance",
           kind: "policy",
-          initial_evidence_ids: ["33333333-3333-3333-3333-333333333333"],
           manual_hypothesis: "Markets may underprice the second-order rates shock.",
         }),
       }),
@@ -64,6 +66,8 @@ describe("createEvent", () => {
   });
 
   it("returns a form-friendly error when the API rejects the request", async () => {
+    vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
+
     const fetchImpl = vi.fn().mockResolvedValue({
       ok: false,
       status: 500,

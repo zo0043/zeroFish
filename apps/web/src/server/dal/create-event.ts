@@ -41,7 +41,6 @@ export async function createEvent({
   }
 
   const idempotencyKey = uuidFactory();
-  const placeholderEvidenceId = uuidFactory();
 
   try {
     const response = await fetchImpl(new URL("/api/v1/events", resolveApiBaseUrl(baseUrl)).toString(), {
@@ -56,7 +55,6 @@ export async function createEvent({
       body: JSON.stringify({
         title,
         kind,
-        initial_evidence_ids: [placeholderEvidenceId],
         manual_hypothesis: manualHypothesis || null,
       }),
     });
