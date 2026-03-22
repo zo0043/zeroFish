@@ -300,6 +300,25 @@ async def _refresh_dashboard_and_workbench_projections(
         await session.commit()
 
 
+async def _delete_pricing_assessments(
+    session_factory: async_sessionmaker[AsyncSession],
+    event_id: UUID,
+) -> None:
+    from app.infrastructure.db.models import PricingStateAssessment
+
+    async with session_factory() as session:
+        rows = list(
+            (
+                await session.execute(
+                    select(PricingStateAssessment).where(PricingStateAssessment.event_id == event_id)
+                )
+            ).scalars()
+        )
+        for row in rows:
+            await session.delete(row)
+        await session.commit()
+
+
 @pytest.mark.asyncio
 async def test_analysis_query_endpoints_return_persisted_records(analysis_api_env) -> None:
     client, session_factory, principal = analysis_api_env
@@ -469,6 +488,34 @@ async def test_workbench_reads_projection_snapshot(analysis_api_env) -> None:
     assert payload["pricing_state"]["state"] == "partially_priced"
     assert payload["heatmap"][0]["asset_key"] == "US2Y"
     assert payload["advice_summary"][0]["title"] == "Stay defensive in front-end duration"
+
+
+@pytest.mark.asyncio
+async def test_workbench_returns_null_pricing_state_when_assessment_missing(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, version_id, _ = await _seed_analysis_records(session_factory, principal)
+    await _delete_pricing_assessments(session_factory, event_id)
+    await _refresh_dashboard_and_workbench_projections(session_factory, event_id, version_id)
+
+    response = await client.get(
+        f"/api/v1/events/{event_id}/workbench",
+        params={"version_id": str(version_id)},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["pricing_state"] is None
+
+
+@pytest.mark.asyncio
+async def test_pricing_state_returns_404_when_assessment_missing(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, _, _ = await _seed_analysis_records(session_factory, principal)
+    await _delete_pricing_assessments(session_factory, event_id)
+
+    response = await client.get(f"/api/v1/events/{event_id}/pricing-state")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == f"pricing assessment {event_id} not found"
 
 
 @pytest.mark.asyncio

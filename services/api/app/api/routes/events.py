@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
+from app.api.authorization import require_event_access, require_global_permission
 from app.api.dependencies import DbSessionDep, IdempotencyKeyDep, PaginationDep, PrincipalDep
 from app.application.core_records import (
     attach_evidence as attach_evidence_record,
@@ -14,7 +15,7 @@ from app.application.core_records import (
     get_event_dashboard as get_event_dashboard_record,
     get_event_resource,
     get_event_timeline as get_event_timeline_record,
-    list_audit_entries_placeholder,
+    list_audit_entries,
     list_event_versions as list_event_versions_record,
     list_events as list_events_record,
     re_evaluate_event as re_evaluate_event_record,
@@ -51,6 +52,7 @@ async def list_events(
     q: str | None = None,
     updated_after: datetime | None = None,
 ) -> EventListResponse:
+    await require_global_permission(session, principal=_, permission="view_event")
     return await list_events_record(session, _, pagination, event_status, kind, severity, q, updated_after)
 
 
@@ -67,6 +69,7 @@ async def create_event(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    await require_global_permission(session, principal=principal, permission="modify_event")
     return await create_event_record(session, principal, request, idempotency_key)
 
 
@@ -77,6 +80,7 @@ async def create_event(
     operation_id="getEvent",
 )
 async def get_event(event_id: UUID, session: DbSessionDep, principal: PrincipalDep) -> EventResource:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await get_event_resource(session, principal, event_id)
 
 
@@ -91,6 +95,7 @@ async def get_event_dashboard(
     session: DbSessionDep,
     principal: PrincipalDep,
 ) -> EventDashboardResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await get_event_dashboard_record(session, principal, event_id)
 
 
@@ -106,6 +111,7 @@ async def get_event_timeline(
     principal: PrincipalDep,
     pagination: PaginationDep,
 ) -> TimelineResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await get_event_timeline_record(session, principal, event_id, pagination)
 
 
@@ -121,6 +127,7 @@ async def list_event_versions(
     principal: PrincipalDep,
     pagination: PaginationDep,
 ) -> EventVersionListResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await list_event_versions_record(session, principal, event_id, pagination)
 
 
@@ -136,7 +143,14 @@ async def get_event_audit(
     principal: PrincipalDep,
     pagination: PaginationDep,
 ) -> AuditLogListResponse:
-    return await list_audit_entries_placeholder(session, principal, event_id, pagination)
+    await require_event_access(
+        session,
+        principal=principal,
+        event_id=event_id,
+        permission="view_audit",
+        audit_role_denial=True,
+    )
+    return await list_audit_entries(session, principal, event_id, pagination)
 
 
 @router.post(
@@ -153,6 +167,7 @@ async def attach_evidence(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_event")
     return await attach_evidence_record(session, principal, event_id, request, idempotency_key)
 
 
@@ -170,6 +185,7 @@ async def re_evaluate_event(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_event")
     return await re_evaluate_event_record(
         session,
         principal,
@@ -192,6 +208,7 @@ async def freeze_event(
     principal: PrincipalDep,
     request: FreezeEventRequest | None = None,
 ) -> AcceptedOperationResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_event")
     reason = request.reason if request else None
     return await change_event_status(session, principal, event_id, EventStatus.FROZEN, reason)
 
@@ -209,5 +226,6 @@ async def resume_event(
     principal: PrincipalDep,
     request: ResumeEventRequest | None = None,
 ) -> AcceptedOperationResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_event")
     reason = request.reason if request else None
     return await change_event_status(session, principal, event_id, EventStatus.ACTIVE, reason)

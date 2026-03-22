@@ -117,11 +117,15 @@ async def build_workbench_projection_payload(
             .limit(1)
         )
     ).scalar_one_or_none()
-    pricing_state_summary = WorkbenchPricingState(
-        state=pricing.state if pricing is not None else "unpriced",
-        squeeze_risk_score=pricing.squeeze_risk_score if pricing is not None else None,
-        liquidity_fragility_score=pricing.liquidity_fragility_score if pricing is not None else None,
-    ).model_dump(mode="json", exclude_none=True)
+    pricing_state_summary = (
+        WorkbenchPricingState(
+            state=pricing.state,
+            squeeze_risk_score=pricing.squeeze_risk_score,
+            liquidity_fragility_score=pricing.liquidity_fragility_score,
+        ).model_dump(mode="json", exclude_none=True)
+        if pricing is not None
+        else {}
+    )
 
     heatmap_summary = [
         HeatmapItem(

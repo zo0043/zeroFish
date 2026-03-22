@@ -7,7 +7,7 @@ from typing import Iterable
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import PaginationParams, Principal
@@ -85,6 +85,8 @@ from app.infrastructure.db.outbox_contracts import (
     OperationCompletedPayload,
 )
 from app.infrastructure.db.repositories.outbox import OutboxRepository
+from app.infrastructure.observability import ensure_correlation_id
+from app.infrastructure.db.repositories.audit import AuditLogRepository
 from app.infrastructure.db.repositories.projections import ProjectionRepository
 from app.infrastructure.temporal.dispatch import WorkflowDispatcher, get_workflow_dispatcher
 
@@ -189,6 +191,8 @@ async def _write_audit_log(
     target_id: str | None,
     details: dict,
 ) -> AuditLog:
+    details_with_correlation = dict(details)
+    details_with_correlation.setdefault("correlation_id", ensure_correlation_id())
     entry = AuditLog(
         workspace_id=workspace_id,
         action=action,
@@ -196,7 +200,7 @@ async def _write_audit_log(
         actor_id=actor_id,
         target_type=target_type,
         target_id=target_id,
-        details=details,
+        details=details_with_correlation,
     )
     session.add(entry)
     await session.flush()
@@ -608,7 +612,11 @@ async def get_event_workbench(
         version_id=version.id,
         branch_tree=BranchTreeNode.model_validate(projection.branch_tree_summary),
         group_matrix=group_matrix,
-        pricing_state=WorkbenchPricingState.model_validate(projection.pricing_state_summary or {}),
+        pricing_state=(
+            WorkbenchPricingState.model_validate(projection.pricing_state_summary)
+            if projection.pricing_state_summary
+            else None
+        ),
         heatmap=heatmap,
         advice_summary=[
             AdviceSummaryItem.model_validate(item) for item in (projection.advice_summary or [])
@@ -685,7 +693,7 @@ async def create_branch(
 
     if request.is_primary:
         await session.execute(
-            ScenarioBranchORM.__table__.update()
+            update(ScenarioBranchORM)
             .where(ScenarioBranchORM.event_id == event.id)
             .values(is_primary=False)
         )
@@ -746,7 +754,10 @@ async def create_branch(
             event_id=event.id,
             branch_id=branch.id,
             branch_kind=branch_kind,
+            is_primary=branch.is_primary,
+            is_active=branch.is_active,
             triggered_by=principal.user_id,
+            correlation_id=ensure_correlation_id(),
         ),
     )
     await session.commit()
@@ -976,7 +987,7 @@ async def update_branch(
     if request.is_primary is not None:
         if request.is_primary:
             await session.execute(
-                ScenarioBranchORM.__table__.update()
+                update(ScenarioBranchORM)
                 .where(ScenarioBranchORM.event_id == event.id)
                 .values(is_primary=False)
             )
@@ -1010,7 +1021,10 @@ async def update_branch(
             event_id=event.id,
             branch_id=branch.id,
             branch_kind=branch_kind,
+            is_primary=branch.is_primary,
+            is_active=branch.is_active,
             triggered_by=principal.user_id,
+            correlation_id=ensure_correlation_id(),
         ),
     )
     await session.commit()
@@ -1124,9 +1138,10 @@ async def cancel_operation(
     if operation.status in {OperationStatus.SUCCEEDED, OperationStatus.FAILED, OperationStatus.CANCELLED}:
         raise _conflict("terminal operation cannot be cancelled")
     dispatcher = workflow_dispatcher or get_workflow_dispatcher()
-    if _supports_direct_workflow_cancel(operation.workflow_id):
-        await dispatcher.cancel_workflow_execution(operation.workflow_id)
-    elif _uses_shared_lifecycle_workflow(operation.workflow_id) and operation.target_type == "event":
+    workflow_id = operation.workflow_id
+    if workflow_id is not None and _supports_direct_workflow_cancel(workflow_id):
+        await dispatcher.cancel_workflow_execution(workflow_id)
+    elif _uses_shared_lifecycle_workflow(workflow_id) and operation.target_type == "event":
         await dispatcher.signal_event_lifecycle_cancel_requested(
             event_id=UUID(operation.target_id),
             operation_id=operation.id,
@@ -1182,6 +1197,7 @@ async def cancel_operation(
             error_code=operation.error_code,
             event_id=payload_event_id,
             triggered_by=principal.user_id,
+            correlation_id=ensure_correlation_id(),
         ),
     )
     await session.commit()
@@ -1318,24 +1334,6 @@ async def list_market_impacts_empty() -> MarketImpactListResponse:
     return MarketImpactListResponse(items=[])
 
 
-async def get_pricing_state_placeholder(
-    session: AsyncSession,
-    principal: Principal,
-    event_id: UUID,
-) -> PricingStateResponse:
-    event = await get_event(session, principal, event_id)
-    branch_id = event.current_primary_branch_id or UUID("00000000-0000-0000-0000-000000000000")
-    version_id = event.latest_version_id or UUID("00000000-0000-0000-0000-000000000000")
-    return PricingStateResponse(
-        id=UUID("00000000-0000-0000-0000-000000000000"),
-        event_id=event.id,
-        event_version_id=version_id,
-        branch_id=branch_id,
-        state="unpriced",
-        created_at=event.updated_at,
-    )
-
-
 async def list_group_reactions(
     session: AsyncSession,
     principal: Principal,
@@ -1381,7 +1379,7 @@ async def get_pricing_state(
     stmt = stmt.order_by(PricingStateAssessment.created_at.desc()).limit(1)
     assessment = (await session.execute(stmt)).scalar_one_or_none()
     if assessment is None:
-        return await get_pricing_state_placeholder(session, principal, event_id)
+        raise _not_found("pricing assessment", event_id)
     return PricingStateResponse.model_validate(assessment)
 
 
@@ -1437,7 +1435,7 @@ async def list_advice(
     return AdviceListResponse(items=[AdviceCardResponse.model_validate(row) for row in rows])
 
 
-async def list_audit_entries_placeholder(
+async def list_audit_entries(
     session: AsyncSession,
     principal: Principal,
     event_id: UUID,
@@ -1445,19 +1443,11 @@ async def list_audit_entries_placeholder(
 ) -> AuditLogListResponse:
     event = await get_event(session, principal, event_id)
     offset = _decode_offset_cursor(pagination.cursor) if pagination.cursor is not None else 0
-    stmt = select(AuditLog).where(
-        AuditLog.workspace_id == principal.workspace_id,
-        AuditLog.target_type == "event",
-        AuditLog.target_id == str(event.id),
-    )
-    rows = list(
-        (
-            await session.execute(
-                stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-                .offset(offset)
-                .limit(pagination.limit + 1)
-            )
-        ).scalars().all()
+    rows = await AuditLogRepository(session).list_event_entries(
+        workspace_id=principal.workspace_id,
+        event_id=event.id,
+        offset=offset,
+        limit=pagination.limit + 1,
     )
     has_more = len(rows) > pagination.limit
     items = rows[: pagination.limit]
@@ -1545,7 +1535,10 @@ async def _change_advice_review_status(
             event_version_id=advice.event_version_id,
             advice_card_id=advice.id,
             review_status=advice.review_status.value,
+            reason=reason,
+            comment=comment,
             triggered_by=principal.user_id,
+            correlation_id=ensure_correlation_id(),
         ),
     )
 
