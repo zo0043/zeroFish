@@ -80,6 +80,17 @@ export default async function EventExperimentComparePage({ params, searchParams 
           </section>
         ) : null}
 
+        {compare.status.compareReady ? (
+          <section className="event-detail__panel">
+            <p className="eyebrow">Delta summary</p>
+            <div>
+              {compare.summary.map((item) => (
+                <p key={item}>{item}</p>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
         <section className="event-detail__grid">
           <article className="event-detail__panel">
             <p className="eyebrow">Baseline</p>
