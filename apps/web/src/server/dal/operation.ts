@@ -11,6 +11,11 @@ type OperationResponse = {
   progress: number | null;
   error_code: string | null;
   error_message: string | null;
+  compare_context: {
+    event_id: string;
+    branch_id: string;
+    version_id: string;
+  } | null;
   requested_by: string;
   created_at: string;
   updated_at: string;
@@ -27,6 +32,11 @@ export type OperationStatusViewModel = {
   progress: number | null;
   errorCode: string | null;
   errorMessage: string | null;
+  compareContext: {
+    eventId: string;
+    branchId: string;
+    versionId: string;
+  } | null;
   requestedBy: string;
   createdAt: string;
   updatedAt: string;
@@ -60,6 +70,13 @@ function normalizeOperation(payload: OperationResponse): OperationStatusViewMode
     progress: payload.progress,
     errorCode: payload.error_code,
     errorMessage: payload.error_message,
+    compareContext: payload.compare_context
+      ? {
+          eventId: payload.compare_context.event_id,
+          branchId: payload.compare_context.branch_id,
+          versionId: payload.compare_context.version_id,
+        }
+      : null,
     requestedBy: payload.requested_by,
     createdAt: payload.created_at,
     updatedAt: payload.updated_at,

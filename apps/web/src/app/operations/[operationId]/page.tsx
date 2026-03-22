@@ -69,6 +69,9 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
   const { operation } = feed;
   const eventHref = operation.targetType === "event" ? routes.eventDashboard(operation.targetId) : null;
   const workbenchHref = operation.targetType === "event" ? routes.eventWorkbench(operation.targetId) : null;
+  const compareHref = operation.compareContext
+    ? routes.eventCompare(operation.compareContext.eventId, operation.compareContext.branchId, operation.compareContext.versionId)
+    : null;
 
   return (
     <main className="page-shell page-shell--home">
@@ -134,9 +137,14 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
                   <a className="detail-link" href={workbenchHref ?? eventHref}>
                     Open event workbench
                   </a>
+                  {compareHref ? (
+                    <a className="detail-link" href={compareHref}>
+                      Open experiment compare
+                    </a>
+                  ) : null}
                 </>
               ) : (
-                <p className="muted">This operation is not attached to an event detail flow.</p>
+                compareHref ? <a className="detail-link" href={compareHref}>Open experiment compare</a> : <p className="muted">This operation is not attached to an event detail flow.</p>
               )}
             </div>
             {operation.errorMessage ? (

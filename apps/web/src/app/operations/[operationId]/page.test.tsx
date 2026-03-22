@@ -55,6 +55,7 @@ describe("OperationStatusPage", () => {
         progress: 0,
         errorCode: null,
         errorMessage: null,
+        compareContext: null,
         requestedBy: "workflow-api-operator",
         createdAt: "2026-03-19T13:00:00Z",
         updatedAt: "2026-03-19T13:00:05Z",
@@ -106,6 +107,7 @@ describe("OperationStatusPage", () => {
         progress: 0,
         errorCode: null,
         errorMessage: null,
+        compareContext: null,
         requestedBy: "workflow-api-operator",
         createdAt: "2026-03-19T13:00:00Z",
         updatedAt: "2026-03-19T13:00:05Z",
@@ -135,6 +137,7 @@ describe("OperationStatusPage", () => {
         progress: 55,
         errorCode: null,
         errorMessage: "Unable to cancel the operation right now.",
+        compareContext: null,
         requestedBy: "workflow-api-operator",
         createdAt: "2026-03-19T13:00:00Z",
         updatedAt: "2026-03-19T13:00:05Z",
@@ -154,5 +157,40 @@ describe("OperationStatusPage", () => {
     expect(markup).toContain("This operation is not attached to an event detail flow.");
     expect(markup).not.toContain("Open event dashboard");
     expect(markup).not.toContain("Open event workbench");
+  });
+
+  it("renders an experiment compare link when compare context is available", async () => {
+    getOperationStatusMock.mockResolvedValue({
+      operation: {
+        id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        kind: "experiment_run",
+        targetType: "experiment",
+        targetId: "33333333-3333-3333-3333-333333333333",
+        workflowId: "experiment-run:11111111-1111-1111-1111-111111111111:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        status: "succeeded",
+        stage: "completed",
+        progress: 100,
+        errorCode: null,
+        errorMessage: null,
+        compareContext: {
+          eventId: "11111111-1111-1111-1111-111111111111",
+          branchId: "33333333-3333-3333-3333-333333333333",
+          versionId: "22222222-2222-2222-2222-222222222222",
+        },
+        requestedBy: "experiment-operator",
+        createdAt: "2026-03-19T13:00:00Z",
+        updatedAt: "2026-03-19T13:00:05Z",
+      },
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await OperationStatusPage({
+        params: Promise.resolve({ operationId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" }),
+      }),
+    );
+
+    expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/compare?branchId=33333333-3333-3333-3333-333333333333&amp;versionId=22222222-2222-2222-2222-222222222222"');
+    expect(markup).toContain("Open experiment compare");
   });
 });
