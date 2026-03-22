@@ -123,6 +123,10 @@ class EventDashboardResponse(ApiModel):
 
 
 class BranchTreeNode(ApiModel):
+    class CompareContext(ApiModel):
+        branch_id: UUID
+        version_id: UUID
+
     id: UUID
     name: str
     branch_kind: BranchKind
@@ -131,6 +135,7 @@ class BranchTreeNode(ApiModel):
     is_active: bool
     probability: float | None = None
     confidence: float | None = None
+    compare_context: CompareContext | None = None
     children: list["BranchTreeNode"] = Field(default_factory=list)
 
 

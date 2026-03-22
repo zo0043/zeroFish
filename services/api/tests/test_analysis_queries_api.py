@@ -303,7 +303,12 @@ async def _seed_experiment_branch_records(
             branch_depth=1,
             is_primary=False,
             is_active=True,
-            trigger_conditions={"experiment": {"name": "Dollar squeeze what-if"}},
+            trigger_conditions={
+                "experiment": {
+                    "name": "Dollar squeeze what-if",
+                    "base_version_id": str(version_id),
+                }
+            },
             invalidation_conditions={},
             time_window={},
             current_probability=0.35,
@@ -590,6 +595,33 @@ async def test_workbench_reads_projection_snapshot(analysis_api_env) -> None:
     assert payload["pricing_state"]["state"] == "partially_priced"
     assert payload["heatmap"][0]["asset_key"] == "US2Y"
     assert payload["advice_summary"][0]["title"] == "Stay defensive in front-end duration"
+
+
+@pytest.mark.asyncio
+async def test_workbench_branch_tree_exposes_compare_context_for_experiment_branches(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, version_id, baseline_branch_id = await _seed_analysis_records(session_factory, principal)
+    experiment_branch_id = await _seed_experiment_branch_records(
+        session_factory,
+        event_id=event_id,
+        version_id=version_id,
+        parent_branch_id=baseline_branch_id,
+    )
+    await _refresh_dashboard_and_workbench_projections(session_factory, event_id, version_id)
+
+    response = await client.get(
+        f"/api/v1/events/{event_id}/workbench",
+        params={"version_id": str(version_id)},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["branch_tree"]["compare_context"] is None
+    assert payload["branch_tree"]["children"][0]["id"] == str(experiment_branch_id)
+    assert payload["branch_tree"]["children"][0]["compare_context"] == {
+        "branch_id": str(experiment_branch_id),
+        "version_id": str(version_id),
+    }
 
 
 @pytest.mark.asyncio

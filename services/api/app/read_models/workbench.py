@@ -37,6 +37,15 @@ def _build_branch_tree(branches: Iterable[ScenarioBranch]) -> BranchTreeNode:
     if root is None:
         raise ValueError("branch root not found")
 
+    def resolve_compare_context(node: ScenarioBranch) -> BranchTreeNode.CompareContext | None:
+        experiment = node.trigger_conditions.get("experiment") if isinstance(node.trigger_conditions, dict) else None
+        if not isinstance(experiment, dict):
+            return None
+        base_version_id = experiment.get("base_version_id")
+        if base_version_id is None:
+            return None
+        return BranchTreeNode.CompareContext(branch_id=node.id, version_id=UUID(str(base_version_id)))
+
     def build(node: ScenarioBranch) -> BranchTreeNode:
         children = sorted(children_map.get(node.id, []), key=lambda item: (item.branch_depth, item.name))
         return BranchTreeNode(
@@ -48,6 +57,7 @@ def _build_branch_tree(branches: Iterable[ScenarioBranch]) -> BranchTreeNode:
             is_active=node.is_active,
             probability=node.current_probability,
             confidence=node.current_confidence,
+            compare_context=resolve_compare_context(node),
             children=[build(child) for child in children],
         )
 
