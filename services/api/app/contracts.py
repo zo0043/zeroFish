@@ -183,6 +183,7 @@ class ExperimentCompareSide(ApiModel):
     group_matrix: list[GroupMatrixRow] = Field(default_factory=list)
     pricing_state: PricingStateResponse | None = None
     market_impacts: list[MarketImpact] = Field(default_factory=list)
+    advice: list[AdviceCard] = Field(default_factory=list)
 
 
 class ExperimentCompareStatus(ApiModel):

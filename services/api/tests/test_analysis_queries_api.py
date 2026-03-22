@@ -287,8 +287,9 @@ async def _seed_experiment_branch_records(
     parent_branch_id: UUID,
     include_results: bool = True,
 ) -> UUID:
+    from app.contracts import AdviceType, OutputMode, ReviewStatus
     from app.domain.enums import AssetClass, BranchKind, Horizon, PricingStateHint
-    from app.infrastructure.db.models import GroupReaction, GroupStateSnapshot, GroupTemplate, MarketImpact, PricingStateAssessment, ScenarioBranch
+    from app.infrastructure.db.models import AdviceCard, GroupReaction, GroupStateSnapshot, GroupTemplate, MarketImpact, PricingStateAssessment, ScenarioBranch
 
     async with session_factory() as session:
         template = await session.scalar(select(GroupTemplate).where(GroupTemplate.group_code == "macro_fast_money"))
@@ -374,6 +375,22 @@ async def _seed_experiment_branch_records(
                         liquidity_direction="down",
                         heat_score=0.94,
                         primary_drivers=["counterfactual front-end squeeze"],
+                    ),
+                    AdviceCard(
+                        event_id=event_id,
+                        event_version_id=version_id,
+                        branch_id=branch.id,
+                        output_mode=OutputMode.RESEARCH,
+                        advice_type=AdviceType.WATCH,
+                        title="Review experiment branch: Dollar squeeze what-if",
+                        thesis="Experiment branch may warrant a defensive posture before approval.",
+                        time_window=Horizon.T1D,
+                        trigger_conditions={"experiment": {"name": "Dollar squeeze what-if"}},
+                        exit_conditions={},
+                        invalidation_conditions={},
+                        major_risks=["Scenario may overstate front-end stress"],
+                        confidence=0.75,
+                        review_status=ReviewStatus.DRAFT,
                     ),
                 ]
             )
@@ -650,6 +667,8 @@ async def test_compare_returns_baseline_and_experiment_branch_data(analysis_api_
     assert payload["experiment"]["pricing_state"]["state"] == "unpriced"
     assert payload["baseline"]["group_matrix"][0]["T1D"] == "buy dips"
     assert payload["experiment"]["group_matrix"][0]["T1D"] == "forced covering"
+    assert payload["experiment"]["advice"][0]["branch_id"] == str(experiment_branch_id)
+    assert payload["experiment"]["advice"][0]["title"] == "Review experiment branch: Dollar squeeze what-if"
     assert payload["status"] == {
         "compare_ready": True,
         "missing_sections": [],

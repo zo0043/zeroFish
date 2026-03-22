@@ -658,6 +658,7 @@ async def _build_compare_side(
 ) -> tuple[ExperimentCompareSide, list[str]]:
     reactions = await list_group_reactions(session, principal, event_id, version_id, branch_id, None)
     market_impacts = await list_market_impacts(session, principal, event_id, version_id, branch_id, None, None)
+    advice = await list_advice(session, principal, event_id, version_id, branch_id, None, None)
 
     missing_sections: list[str] = []
     pricing_state: PricingStateResponse | None = None
@@ -679,6 +680,7 @@ async def _build_compare_side(
             group_matrix=group_matrix,
             pricing_state=pricing_state,
             market_impacts=market_impacts.items,
+            advice=advice.items,
         ),
         missing_sections,
     )
@@ -1563,15 +1565,19 @@ async def list_advice(
     principal: Principal,
     event_id: UUID,
     version_id: UUID | None,
+    branch_id: UUID | None,
     output_mode,
     review_status,
 ) -> AdviceListResponse:
     event = await get_event(session, principal, event_id)
     version = await _resolve_event_version_for_event(session, event, version_id)
+    branch = await _resolve_branch_for_event(session, event, branch_id)
 
     stmt = select(AdviceCardORM).where(AdviceCardORM.event_id == event.id)
     if version is not None:
         stmt = stmt.where(AdviceCardORM.event_version_id == version.id)
+    if branch is not None:
+        stmt = stmt.where(or_(AdviceCardORM.branch_id == branch.id, AdviceCardORM.branch_id.is_(None)))
     if output_mode is not None:
         stmt = stmt.where(AdviceCardORM.output_mode == output_mode)
     if review_status is not None:
