@@ -12,6 +12,7 @@ from app.activities import (
     emit_branch_updated,
     emit_operation_completed,
     emit_operation_progress,
+    materialize_experiment_compare_pack,
     mark_operation_failed,
     mark_operation_running,
     mark_operation_succeeded,
@@ -77,6 +78,30 @@ class EventExperimentWorkflow:
                     "event_id": experiment.event_id,
                     "branch_id": branch_id,
                     "branch_kind": str(branch_result_payload["branch_kind"]),
+                    "triggered_by": experiment.triggered_by,
+                },
+                start_to_close_timeout=ACTIVITY_TIMEOUT,
+            )
+            await workflow.execute_activity(
+                emit_operation_progress,
+                {
+                    "event_id": experiment.event_id,
+                    "workspace_id": experiment.workspace_id,
+                    "operation_id": experiment.operation_id,
+                    "status": "running",
+                    "stage": "experiment_outputs_materialized",
+                    "progress": 80,
+                    "triggered_by": experiment.triggered_by,
+                },
+                start_to_close_timeout=ACTIVITY_TIMEOUT,
+            )
+            await workflow.execute_activity(
+                materialize_experiment_compare_pack,
+                {
+                    "event_id": experiment.event_id,
+                    "branch_id": branch_id,
+                    "base_version_id": experiment.base_version_id,
+                    "experiment_payload": experiment.experiment_payload,
                     "triggered_by": experiment.triggered_by,
                 },
                 start_to_close_timeout=ACTIVITY_TIMEOUT,

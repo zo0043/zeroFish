@@ -7,6 +7,8 @@ from app.activities.contracts import (
     EvidenceSignalResult,
     ExperimentBranchInput,
     ExperimentBranchResult,
+    ExperimentComparePackInput,
+    ExperimentComparePackResult,
     EventStateChangeInput,
     EventStateChangeResult,
     OutboxMessageInput,
@@ -21,7 +23,7 @@ from app.activities.contracts import (
 from app.activities.baseline import persist_baseline_snapshot
 from app.activities.branches import create_primary_scenario_branch
 from app.activities.evidence import handle_evidence_signal
-from app.activities.experiments import create_experiment_branch
+from app.activities.experiments import create_experiment_branch, materialize_experiment_compare_pack
 from app.activities.event_states import persist_event_state_change
 from app.activities.outbox import (
     emit_branch_updated,
@@ -48,6 +50,8 @@ __all__ = [
     "EvidenceSignalResult",
     "ExperimentBranchInput",
     "ExperimentBranchResult",
+    "ExperimentComparePackInput",
+    "ExperimentComparePackResult",
     "EventStateChangeInput",
     "EventStateChangeResult",
     "OutboxMessageInput",
@@ -61,6 +65,7 @@ __all__ = [
     "persist_baseline_snapshot",
     "create_primary_scenario_branch",
     "create_experiment_branch",
+    "materialize_experiment_compare_pack",
     "persist_event_state_change",
     "emit_branch_updated",
     "create_initial_event_version",

@@ -1407,6 +1407,28 @@ async def test_event_experiment_workflow_creates_branch_and_completes_operation(
             },
         ),
         (
+            "emit_operation_progress",
+            {
+                "event_id": "00000000-0000-0000-0000-000000000111",
+                "workspace_id": "00000000-0000-0000-0000-000000000333",
+                "operation_id": "00000000-0000-0000-0000-000000000222",
+                "status": "running",
+                "stage": "experiment_outputs_materialized",
+                "progress": 80,
+                "triggered_by": "worker",
+            },
+        ),
+        (
+            "materialize_experiment_compare_pack",
+            {
+                "event_id": "00000000-0000-0000-0000-000000000111",
+                "branch_id": "00000000-0000-0000-0000-000000000555",
+                "base_version_id": "00000000-0000-0000-0000-000000000444",
+                "experiment_payload": {"name": "Dollar squeeze what-if"},
+                "triggered_by": "worker",
+            },
+        ),
+        (
             "mark_operation_succeeded",
             {
                 "operation_id": "00000000-0000-0000-0000-000000000222",
