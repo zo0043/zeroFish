@@ -1,7 +1,14 @@
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
+set dotenv-load := true
 
 bootstrap:
-    @echo "Run 'corepack enable && corepack pnpm install --frozen-lockfile', then install Python dependencies for the API and worker."
+    corepack enable
+    corepack pnpm install --frozen-lockfile
+    python -m pip install -e 'services/api[dev]'
+    python -m pip install -e services/workflow-worker
+    python -m alembic -c services/api/alembic.ini upgrade head
+    PYTHONPATH=services/api python services/api/scripts/seed_group_templates.py --scope global
+    corepack pnpm contracts:generate
 
 docker-up:
     docker compose -f infra/docker/docker-compose.yml up -d
@@ -26,3 +33,33 @@ lint-api:
 
 test-api:
     cd services/api && python -m pytest
+
+test-db:
+    cd services/api && python -m pytest tests/db -q
+
+test-worker:
+    cd services/workflow-worker && python -m pytest
+
+test-web:
+    corepack pnpm --dir apps/web test
+
+typecheck-web:
+    corepack pnpm --dir apps/web typecheck
+
+test-e2e:
+    corepack pnpm --dir apps/web exec playwright test e2e/events-workbench.spec.ts e2e/advice-approval.spec.ts e2e/audit-and-operation.spec.ts
+
+staging-up:
+    docker compose -f infra/docker/docker-compose.yml up -d
+
+staging-smoke:
+    services="$(docker compose -f infra/docker/docker-compose.yml ps --services --filter status=running)" && for service in postgres redis temporal temporal-ui minio; do [[ " ${services} " == *" ${service} "* ]] || { printf 'staging-smoke: expected running service %s\n' "${service}" >&2; exit 1; }; done
+
+ci-p0:
+    just test-db
+    just test-api
+    just test-worker
+    just typecheck-web
+    just test-web
+    corepack pnpm contracts:generate && git diff --exit-code packages/contracts
+    just test-e2e

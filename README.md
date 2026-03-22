@@ -36,9 +36,17 @@
 - `Python 3.12+`
 - `Node.js 20+` with Corepack available
 - `Docker`
+- `just`（Wave 0 规范命令入口；若未安装见下方 fallback）
 - `uv` 可选，若未安装可使用 `pip`
 
 ## 快速开始
+
+Wave 0 运行时合同（contract）如下：
+
+- 根目录 `.env` 是唯一环境变量入口（`just` 与 API/Worker 配置读取器都会加载）
+- 默认种子身份固定为：`reviewer@example.com`（workspace slug `ws_demo`，workspace id `00000000-0000-0000-0000-000000000001`）与 `outsider@example.com`（非该 workspace）
+- 操作详情路由保持：`/operations/[operationId]`
+- Temporal 在非验收路径仍可选，但异步链路验证名称固定为：`request -> dispatch -> worker -> projection -> UI`
 
 1. 复制环境变量模板：
 
@@ -49,28 +57,37 @@ cp .env.example .env
 2. 启动本地依赖：
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml up -d
+just staging-up
 ```
 
-3. 启动 API：
+> fallback（无 `just`）：`docker compose -f infra/docker/docker-compose.yml up -d`
+
+3. 执行标准引导流程（依赖安装、迁移、种子、合同生成）：
+
+```bash
+just bootstrap
+```
+
+> fallback（无 `just`）：
+> `corepack enable && corepack pnpm install --frozen-lockfile`
+> `python -m pip install -e 'services/api[dev]'`
+> `python -m pip install -e services/workflow-worker`
+> `python -m alembic -c services/api/alembic.ini upgrade head`
+> `PYTHONPATH=services/api python services/api/scripts/seed_group_templates.py --scope global`
+> `corepack pnpm contracts:generate`
+
+4. 启动 API：
 
 ```bash
 cd services/api
-python -m pip install -e '.[dev]'
 uvicorn app.main:app --reload
 ```
 
-4. 启用 Corepack 并安装工作区依赖：
+5. 启动 Worker：
 
 ```bash
-corepack enable
-corepack pnpm install --frozen-lockfile
-```
-
-5. 生成前端合同：
-
-```bash
-corepack pnpm contracts:generate
+cd services/workflow-worker
+python -m app.main
 ```
 
 6. 启动 Web：
@@ -79,12 +96,13 @@ corepack pnpm contracts:generate
 corepack pnpm web:dev
 ```
 
-7. 启动 Worker：
+7. 运行 Wave 0 标准验证命令：
 
 ```bash
-cd services/workflow-worker
-python -m pip install -e .
-python -m app.main
+just test-api
+just test-worker
+just test-web
+just staging-smoke
 ```
 
 ## 常用命令
@@ -92,14 +110,25 @@ python -m app.main
 如果本机安装了 `just`，可使用：
 
 ```bash
-just docker-up
-just dev-api
-just dev-web
-just gen-contracts
+just bootstrap
 just test-api
+just test-worker
+just test-web
+just staging-up
+just staging-smoke
 ```
 
 Node 工作区命令统一通过 `corepack pnpm ...` 执行，不支持 `npm install` 或其他包管理器。
+
+## 发布与验收工件
+
+- API 烟雾脚本：`bash scripts/load/api-smoke.sh`
+- workbench 读路径脚本：`bash scripts/load/workbench-read.sh`
+- 演示步骤：`scripts/e2e/demo-flow.md`
+- 演示检查单：`scripts/e2e/demo-checklist.md`
+- staging 参考编排：`infra/docker/docker-compose.staging.yml`
+- 基础设施说明：`infra/README.md`
+- P0 验收与收尾：`p0-acceptance-report.md`、`known-issues.md`、`p1-backlog.md`
 
 ## 文档入口
 

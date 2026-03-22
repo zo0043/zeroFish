@@ -10,14 +10,20 @@ Current runtime registers:
 - `event-intake`
 - `event-replay`
 - `event-lifecycle`
+- `experiment-run`
 
-The current slice only provides workflow skeletons and startup wiring. Activities will be added
-in the next workflow implementation passes.
+The current slice includes real workflow/activity wiring for intake, replay, lifecycle, experiment dispatch, outbox emission, and projection refresh support.
 
 ## Run
 
 ```bash
 python -m app.main
+```
+
+推荐先在仓库根目录执行：
+
+```bash
+just bootstrap
 ```
 
 ## Environment
@@ -27,3 +33,5 @@ python -m app.main
 - `TEMPORAL_TASK_QUEUE`
 - `DATABASE_URL`
 - `REDIS_URL`
+
+Worker 在 Wave 0 下会自动加载 `.env`（根目录优先），并兼容 `API_DATABASE_URL`、`API_REDIS_URL` 与 `API_TEMPORAL_*` 回退变量，以保持与 API 的运行时合同一致。

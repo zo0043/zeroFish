@@ -1,0 +1,155 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: zerofish
+    ports:
+      - "5432:5432"
+    volumes:
+      - staging-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d zerofish"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  temporal:
+    image: temporalio/auto-setup:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgresql
+      DB_PORT: 5432
+      POSTGRES_USER: postgres
+      POSTGRES_PWD: postgres
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    depends_on:
+      - temporal
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "8233:8080"
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - staging-minio-data:/data
+
+  api:
+    image: python:3.12-slim
+    profiles: ["full-stack"]
+    working_dir: /workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+      minio:
+        condition: service_started
+    environment:
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/zerofish
+      API_DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/zerofish
+      REDIS_URL: redis://redis:6379/0
+      API_REDIS_URL: redis://redis:6379/0
+      TEMPORAL_ENABLED: "true"
+      TEMPORAL_HOST: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: event-engine
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      DEMO_WORKSPACE_SLUG: ws_demo
+      DEMO_REVIEWER_EMAIL: reviewer@example.com
+      DEMO_OUTSIDER_EMAIL: outsider@example.com
+      AUTH_ALLOW_STUB_PRINCIPAL: "false"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../..:/workspace
+    command:
+      - /bin/sh
+      - -lc
+      - python -m pip install -e 'services/api[dev]' && python -m alembic -c services/api/alembic.ini upgrade head && PYTHONPATH=services/api python services/api/scripts/seed_group_templates.py --scope global && cd services/api && uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+  worker:
+    image: python:3.12-slim
+    profiles: ["full-stack"]
+    working_dir: /workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/zerofish
+      API_DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/zerofish
+      REDIS_URL: redis://redis:6379/0
+      API_REDIS_URL: redis://redis:6379/0
+      TEMPORAL_ENABLED: "true"
+      TEMPORAL_HOST: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: event-engine
+      DEMO_WORKSPACE_SLUG: ws_demo
+      DEMO_REVIEWER_EMAIL: reviewer@example.com
+      DEMO_OUTSIDER_EMAIL: outsider@example.com
+      AUTH_ALLOW_STUB_PRINCIPAL: "false"
+    volumes:
+      - ../..:/workspace
+    command:
+      - /bin/sh
+      - -lc
+      - python -m pip install -e services/workflow-worker && cd services/workflow-worker && python -m app.main
+
+  web:
+    image: node:20-bookworm
+    profiles: ["full-stack"]
+    working_dir: /workspace
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://api:8000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../..:/workspace
+    command:
+      - /bin/sh
+      - -lc
+      - corepack enable && corepack pnpm install --frozen-lockfile && corepack pnpm --dir apps/web dev --hostname 0.0.0.0 --port 3000
+
+volumes:
+  staging-postgres-data:
+  staging-minio-data:
