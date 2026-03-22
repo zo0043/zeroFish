@@ -21,15 +21,14 @@ This flow is the current reproducible P0 operator path. It matches the routes, s
 
 1. Create an event through `POST /api/v1/events` with an `Idempotency-Key` header.
    - Minimal request body:
-     ```json
-      {
-        "title": "P0 demo event",
-        "kind": "policy",
-        "initial_evidence_ids": ["<existing-evidence-id>"]
-      }
-     ```
-   - Record the returned `event_id`, `operation_id`, and `workflow_id`.
-   - If no reusable evidence id exists in the target environment, note that event creation is blocked by seed-data availability rather than by route absence.
+      ```json
+       {
+         "title": "P0 demo event",
+         "kind": "policy"
+       }
+      ```
+    - Record the returned `event_id`, `operation_id`, and `workflow_id`.
+    - Initial evidence is optional in the current repo state; attach evidence later in the flow if needed.
 
 2. Wait for intake to settle.
    - Poll `GET /api/v1/operations/{operation_id}` until the operation moves out of `accepted` or `running`, or note that the worker path is not advancing in the current environment.

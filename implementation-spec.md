@@ -870,7 +870,6 @@ type EventWorkbenchDTO = {
 {
   "title": "Strait of Hormuz disruption risk",
   "kind": "geopolitical",
-  "initial_evidence_ids": ["evi_1", "evi_2"],
   "manual_hypothesis": "shipping disruption could tighten oil supply"
 }
 ```
