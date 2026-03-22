@@ -360,7 +360,7 @@ class PortfolioEventImpactResponse(ApiModel):
 class CreateEventRequest(ApiModel):
     title: str = Field(min_length=3, max_length=300)
     kind: EventKind
-    initial_evidence_ids: list[UUID] = Field(min_length=1)
+    initial_evidence_ids: list[UUID] = Field(default_factory=list)
     manual_hypothesis: str | None = None
 
 

@@ -1661,7 +1661,7 @@ components:
             $ref: '#/components/schemas/PortfolioEventImpactItem'
     CreateEventRequest:
       type: object
-      required: [title, kind, initial_evidence_ids]
+      required: [title, kind]
       properties:
         title:
           type: string
@@ -1671,7 +1671,6 @@ components:
           $ref: '#/components/schemas/EventKind'
         initial_evidence_ids:
           type: array
-          minItems: 1
           items:
             $ref: '#/components/schemas/Uuid'
         manual_hypothesis:

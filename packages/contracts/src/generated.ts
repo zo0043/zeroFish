@@ -543,7 +543,7 @@ export interface components {
             };
         };
         CreateEventRequest: {
-            initial_evidence_ids: components["schemas"]["Uuid"][];
+            initial_evidence_ids?: components["schemas"]["Uuid"][];
             kind: components["schemas"]["EventKind"];
             manual_hypothesis?: string | null;
             title: string;
