@@ -18,11 +18,13 @@ type ComparePayload = {
     group_matrix: Array<{ group_code: string; group_state: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricing_state: { state: string; squeeze_risk_score?: number | null; liquidity_fragility_score?: number | null } | null;
     market_impacts: Array<{ asset_key: string; horizon: string; heat_score: number | null; price_direction: string }>;
+    advice: Array<{ id: string; title: string; output_mode: string; review_status: string; reviewed_by?: string | null; reviewed_at?: string | null }>;
   };
   experiment: {
     group_matrix: Array<{ group_code: string; group_state: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricing_state: { state: string; squeeze_risk_score?: number | null; liquidity_fragility_score?: number | null } | null;
     market_impacts: Array<{ asset_key: string; horizon: string; heat_score: number | null; price_direction: string }>;
+    advice: Array<{ id: string; title: string; output_mode: string; review_status: string; reviewed_by?: string | null; reviewed_at?: string | null }>;
   };
   status: {
     compare_ready: boolean;
@@ -40,11 +42,13 @@ export type EventExperimentCompareViewModel = {
     groupMatrix: Array<{ groupCode: string; groupState: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricingState: { state: string; squeezeRiskScore: number | null; liquidityFragilityScore: number | null } | null;
     marketImpacts: Array<{ assetKey: string; horizon: string; heatScore: number | null; priceDirection: string }>;
+    advice: Array<{ id: string; title: string; outputMode: string; reviewStatus: string; reviewedBy: string | null; reviewedAt: string | null }>;
   };
   experiment: {
     groupMatrix: Array<{ groupCode: string; groupState: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricingState: { state: string; squeezeRiskScore: number | null; liquidityFragilityScore: number | null } | null;
     marketImpacts: Array<{ assetKey: string; horizon: string; heatScore: number | null; priceDirection: string }>;
+    advice: Array<{ id: string; title: string; outputMode: string; reviewStatus: string; reviewedBy: string | null; reviewedAt: string | null }>;
   };
   status: { compareReady: boolean; missingSections: string[]; message: string | null };
   summary: string[];
@@ -81,6 +85,14 @@ function normalizeSide(side: ComparePayload["baseline"]) {
       horizon: item.horizon,
       heatScore: item.heat_score,
       priceDirection: item.price_direction,
+    })),
+    advice: side.advice.map((item) => ({
+      id: item.id,
+      title: item.title,
+      outputMode: item.output_mode,
+      reviewStatus: item.review_status,
+      reviewedBy: item.reviewed_by ?? null,
+      reviewedAt: item.reviewed_at ?? null,
     })),
   };
 }
