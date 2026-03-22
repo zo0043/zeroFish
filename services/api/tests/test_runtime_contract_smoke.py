@@ -27,11 +27,15 @@ async def test_wave0_runtime_contract_smoke_enforces_bootstrap_assumptions(monke
         "TEMPORAL_HOST=",
         "TEMPORAL_NAMESPACE=",
         "TEMPORAL_TASK_QUEUE=",
+        "AUTH_ALLOW_STUB_PRINCIPAL=false",
+        "AUTH_SESSION_SECRET=",
         "DEMO_WORKSPACE_SLUG=ws_demo",
         "DEMO_REVIEWER_EMAIL=reviewer@example.com",
         "DEMO_OUTSIDER_EMAIL=outsider@example.com",
     ):
         assert required_key in env_template, f"Missing required runtime contract key: {required_key}"
+
+    assert "AUTH_SESSION_SECRET=local-session-secret" not in env_template
 
     just_commands = justfile.read_text(encoding="utf-8")
     for command in ("bootstrap:", "test-api:", "test-worker:", "test-web:", "staging-up:", "staging-smoke:"):
