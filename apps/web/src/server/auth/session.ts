@@ -20,15 +20,22 @@ const SESSION_COOKIE_NAME = "zf_session";
 const SESSION_SIGNATURE_COOKIE_NAME = "zf_session_sig";
 
 function getSessionSecret() {
-  return process.env.AUTH_SESSION_SECRET ?? "local-session-secret";
+  return process.env.AUTH_SESSION_SECRET ?? null;
 }
 
 function createSessionSignature(payload: string) {
-  return createHmac("sha256", getSessionSecret()).update(payload).digest("hex");
+  const secret = getSessionSecret();
+  if (!secret) {
+    throw new Error("AUTH_SESSION_SECRET must be configured for cookie-backed sessions");
+  }
+  return createHmac("sha256", secret).update(payload).digest("hex");
 }
 
 function hasValidSessionSignature(payload: string, signature: string | null | undefined) {
-  return Boolean(signature) && createSessionSignature(payload) === signature;
+  if (!signature || !getSessionSecret()) {
+    return false;
+  }
+  return createSessionSignature(payload) === signature;
 }
 
 export function parseServerSession(payload: string | null | undefined, signature?: string | null): ServerSession | null {
