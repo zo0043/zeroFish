@@ -228,6 +228,7 @@ describe("useOperationStream", () => {
       queryKeys.operationStatus(operationId),
       queryKeys.eventDashboard(eventId),
       queryKeys.eventWorkbench(eventId),
+      queryKeys.eventExperimentComparePrefix(eventId),
     ]);
   });
 

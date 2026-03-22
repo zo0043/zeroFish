@@ -78,6 +78,7 @@ export function useOperationStream({
 
       void queryClient.invalidateQueries({ queryKey: queryKeys.eventDashboard(eventId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.eventWorkbench(eventId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.eventExperimentComparePrefix(eventId) });
     },
     reconnectDelayMs,
     session,

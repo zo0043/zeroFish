@@ -12,10 +12,10 @@ export const P0_SSE_EVENT_TYPES = [
 export type P0SseEventType = (typeof P0_SSE_EVENT_TYPES)[number];
 
 export const SSE_INVALIDATION_TARGETS: Record<P0SseEventType, readonly QueryTarget[]> = {
-  "event.version.created": ["eventDashboard", "eventWorkbench", "eventAdviceSummary"],
+  "event.version.created": ["eventDashboard", "eventWorkbench", "eventAdviceSummary", "eventExperimentCompare"],
   "event.status.changed": ["eventDashboard"],
-  "branch.updated": ["eventWorkbench"],
-  "advice.review.changed": ["eventAdviceSummary", "eventWorkbench"],
+  "branch.updated": ["eventWorkbench", "eventExperimentCompare"],
+  "advice.review.changed": ["eventAdviceSummary", "eventWorkbench", "eventExperimentCompare"],
   "operation.progress": ["operationStatus"],
-  "operation.completed": ["operationStatus", "eventDashboard", "eventWorkbench"],
+  "operation.completed": ["operationStatus", "eventDashboard", "eventWorkbench", "eventExperimentCompare"],
 };
