@@ -41,8 +41,14 @@ This flow is the current reproducible P0 operator path. It matches the routes, s
 4. Open the workbench at `/events/{eventId}/workbench`.
    - Confirm the page shows `Reaction grid`, `Pricing state`, `Market impact priorities`, and `Current recommendations`.
    - If the reviewer session is active, confirm `Approve` and `Reject` controls are visible.
+   - If branch modification is allowed, confirm the page also shows a `Run experiment` control.
 
-5. Attach evidence and trigger replay.
+5. Launch a minimal experiment from the workbench.
+   - Submit an experiment name and optionally adjust the primary branch probability.
+   - Confirm the UI redirects to `/operations/{operationId}` after the request is accepted.
+   - Record the resulting experiment `operation_id`.
+
+6. Attach evidence and trigger replay.
    - Use `POST /api/v1/events/{event_id}/evidence` with `trigger_replay: true` and at least one `manual_entries` item.
    - Example body:
      ```json
@@ -60,17 +66,22 @@ This flow is the current reproducible P0 operator path. It matches the routes, s
      ```
    - Record the replay `operation_id` from the accepted response.
 
-6. Review operation progress.
-   - Open `/operations/{operationId}` for the replay operation.
+7. Review operation progress.
+   - Open `/operations/{operationId}` for the replay or experiment operation.
    - Confirm the page shows `Workflow linkage`, `Continue the workflow`, and the operation metadata.
+   - For experiment operations, confirm the page links onward to compare when branch context is available.
    - If no stable operation id is available from the UI alone, use the API response value. That matches the current repo contract and the existing e2e assumption.
 
-7. Approve advice.
+8. Open compare from the operation or workbench path.
+   - Confirm the compare page renders baseline vs experiment branch data.
+   - Confirm the comparison reflects the experiment payload rather than a fixed default branch output.
+
+9. Approve advice.
    - Return to `/events/{eventId}/workbench`.
    - Use the `Approve` control as `reviewer@example.com` in `ws_demo`.
    - Confirm the visible review state changes to `approved`.
 
-8. Review audit output.
+10. Review audit output.
    - Open `/events/{eventId}/audit`.
    - Confirm the page shows `Version references` and `Action log`.
    - Look for the latest approval or evidence-related audit entry and record the correlation id if one is present.
