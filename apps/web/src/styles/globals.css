@@ -326,6 +326,23 @@ button {
   margin: 0 0 0.35rem;
 }
 
+.advice-approval-panel {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+
+.advice-approval-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.advice-approval-panel__actions .primary-button,
+.advice-approval-panel__actions .secondary-button {
+  margin-top: 0;
+}
+
 .operation-links {
   display: grid;
   gap: 0.75rem;

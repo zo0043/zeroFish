@@ -1,6 +1,16 @@
 import React from "react";
 
-import { getEventWorkbench } from "@/server/dal/workbench";
+import UnauthorizedView from "@/app/unauthorized";
+import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
+import { routes } from "@/lib/routes";
+import { resolveServerSession } from "@/server/auth/__init__";
+import { canReviewAdvice, canViewAudit } from "@/server/auth/permissions";
+import {
+  approveAdviceReview,
+  getEventWorkbench,
+  rejectAdviceReview,
+  type AdviceReviewActionResult,
+} from "@/server/dal/workbench";
 
 type EventWorkbenchPageProps = {
   params: Promise<{ eventId: string }> | { eventId: string };
@@ -18,9 +28,27 @@ function formatPercent(value: number | null) {
   return `${Math.round(value * 100)}%`;
 }
 
+async function approveAdviceReviewAction(adviceId: string, outputMode: string): Promise<AdviceReviewActionResult> {
+  "use server";
+
+  return approveAdviceReview({ adviceId, outputMode });
+}
+
+async function rejectAdviceReviewAction(adviceId: string, reason: string): Promise<AdviceReviewActionResult> {
+  "use server";
+
+  return rejectAdviceReview({ adviceId, reason });
+}
+
 export default async function EventWorkbenchPage({ params }: EventWorkbenchPageProps) {
   const { eventId } = await Promise.resolve(params);
-  const feed = await getEventWorkbench({ eventId });
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return <UnauthorizedView />;
+  }
+
+  const feed = await getEventWorkbench({ eventId, session });
 
   if (!feed.workbench) {
     return (
@@ -30,7 +58,7 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
             <p className="eyebrow">Event workbench</p>
             <h1>Workbench unavailable</h1>
             <p className="event-home__alert">{feed.error ?? "Event workbench is temporarily unavailable."}</p>
-            <a className="detail-link" href={`/events/${eventId}`}>
+            <a className="detail-link" href={routes.eventDashboard(eventId)}>
               Return to dashboard
             </a>
           </div>
@@ -40,13 +68,15 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
   }
 
   const { workbench } = feed;
+  const reviewAdviceEnabled = canReviewAdvice(session);
+  const viewAuditEnabled = canViewAudit(session);
 
   return (
     <main className="page-shell page-shell--home">
       <section className="event-detail">
         <div className="event-detail__hero">
           <p className="eyebrow">Event workbench</p>
-          <a className="detail-link detail-link--muted" href={`/events/${eventId}`}>
+          <a className="detail-link detail-link--muted" href={routes.eventDashboard(eventId)}>
             Back to dashboard
           </a>
           <h1>{workbench.branchTree.name}</h1>
@@ -54,6 +84,11 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
             Version {workbench.versionId}. Primary branch probability{" "}
             {formatPercent(workbench.branchTree.probability)}.
           </p>
+          {viewAuditEnabled ? (
+            <a className="detail-link" href={routes.eventAudit(eventId)}>
+              Open audit trail
+            </a>
+          ) : null}
         </div>
 
         <section className="event-detail__grid">
@@ -124,6 +159,16 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
                   </div>
                   <h3>{item.title}</h3>
                   <p className="muted">Confidence {Math.round(item.confidence * 100)}%</p>
+                  {reviewAdviceEnabled && item.outputMode ? (
+                    <AdviceApprovalPanelClient
+                      adviceId={item.id}
+                      reviewStatus={item.reviewStatus}
+                      reviewedBy={item.reviewedBy}
+                      reviewedAt={item.reviewedAt}
+                      approveAction={approveAdviceReviewAction.bind(null, item.id, item.outputMode)}
+                      rejectAction={rejectAdviceReviewAction.bind(null, item.id)}
+                    />
+                  ) : null}
                 </article>
               ))}
             </div>

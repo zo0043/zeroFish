@@ -1,5 +1,9 @@
 import React from "react";
 
+import { routes } from "@/lib/routes";
+import { resolveServerSession } from "@/server/auth/__init__";
+import { canViewAudit } from "@/server/auth/permissions";
+import UnauthorizedView from "@/app/unauthorized";
 import { getEventDashboard } from "@/server/dal/dashboard";
 
 type EventDashboardPageProps = {
@@ -34,7 +38,15 @@ function formatPercent(value: number | null) {
 
 export default async function EventDashboardPage({ params }: EventDashboardPageProps) {
   const { eventId } = await Promise.resolve(params);
-  const feed = await getEventDashboard({ eventId });
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return <UnauthorizedView />;
+  }
+
+  const viewAuditEnabled = canViewAudit(session);
+
+  const feed = await getEventDashboard({ eventId, session });
 
   if (feed.bootstrap) {
     const event = feed.bootstrap;
@@ -44,7 +56,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
         <section className="event-detail">
           <div className="event-detail__hero">
             <p className="eyebrow">Event dashboard</p>
-            <a className="detail-link detail-link--muted" href="/">
+            <a className="detail-link detail-link--muted" href={routes.eventsHome()}>
               Back to live events
             </a>
             <h1>{event.title}</h1>
@@ -90,9 +102,14 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
                 Use the operation status page to monitor workflow progress, then return here for the
                 full dashboard and workbench views.
               </p>
-              <a className="detail-link" href={`/events/${event.id}/workbench`}>
+              <a className="detail-link" href={routes.eventWorkbench(event.id)}>
                 Open workbench
               </a>
+              {viewAuditEnabled ? (
+                <a className="detail-link" href={routes.eventAudit(event.id)}>
+                  Open audit trail
+                </a>
+              ) : null}
             </article>
           </section>
         </section>
@@ -108,7 +125,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
             <p className="eyebrow">Event dashboard</p>
             <h1>Dashboard unavailable</h1>
             <p className="event-home__alert">{feed.error ?? "Event dashboard is temporarily unavailable."}</p>
-            <a className="detail-link" href="/">
+            <a className="detail-link" href={routes.eventsHome()}>
               Return to live events
             </a>
           </div>
@@ -124,7 +141,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
       <section className="event-detail">
         <div className="event-detail__hero">
           <p className="eyebrow">Event dashboard</p>
-          <a className="detail-link detail-link--muted" href="/">
+          <a className="detail-link detail-link--muted" href={routes.eventsHome()}>
             Back to live events
           </a>
           <h1>{dashboard.event.title}</h1>
@@ -138,9 +155,14 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
             {dashboard.event.primaryRegion ?? "unassigned"}, asset focus{" "}
             {dashboard.event.primaryAssetClass ?? "cross-asset"}.
           </p>
-          <a className="detail-link" href={`/events/${dashboard.event.id}/workbench`}>
+          <a className="detail-link" href={routes.eventWorkbench(dashboard.event.id)}>
             Open workbench
           </a>
+          {viewAuditEnabled ? (
+            <a className="detail-link" href={routes.eventAudit(dashboard.event.id)}>
+              Open audit trail
+            </a>
+          ) : null}
         </div>
 
         <section className="event-detail__grid">

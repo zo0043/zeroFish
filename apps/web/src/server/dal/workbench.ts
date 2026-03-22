@@ -1,3 +1,10 @@
+import {
+  canReviewAdvice,
+  resolveServerSessionInput,
+  type ServerSession,
+  withSessionHeaders,
+} from "@/server/auth/__init__";
+
 type EventWorkbenchResponse = {
   event_id: string;
   version_id: string;
@@ -40,6 +47,23 @@ type EventWorkbenchResponse = {
   }>;
 };
 
+type AdviceListResponse = {
+  items: Array<{
+    id: string;
+    output_mode?: string | null;
+    review_status: string;
+    reviewed_by?: string | null;
+    reviewed_at?: string | null;
+  }>;
+};
+
+type AdviceReviewResponse = {
+  id: string;
+  review_status: string;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+};
+
 export type EventWorkbenchViewModel = {
   eventId: string;
   versionId: string;
@@ -79,6 +103,9 @@ export type EventWorkbenchViewModel = {
     title: string;
     confidence: number;
     reviewStatus: string;
+    outputMode: string | null;
+    reviewedBy: string | null;
+    reviewedAt: string | null;
   }>;
 };
 
@@ -89,15 +116,102 @@ export type EventWorkbenchFeed = {
 
 type GetEventWorkbenchOptions = {
   eventId: string;
+  session?: ServerSession | null;
   fetchImpl?: typeof fetch;
   baseUrl?: string;
 };
+
+export type AdviceReviewSnapshot = {
+  id: string;
+  reviewStatus: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+};
+
+export type AdviceReviewActionResult = {
+  advice: AdviceReviewSnapshot | null;
+  error: string | null;
+};
+
+type ApproveAdviceReviewOptions = {
+  adviceId: string;
+  outputMode: string;
+  session?: ServerSession | null;
+  fetchImpl?: typeof fetch;
+  baseUrl?: string;
+};
+
+type RejectAdviceReviewOptions = {
+  adviceId: string;
+  reason: string;
+  session?: ServerSession | null;
+  fetchImpl?: typeof fetch;
+  baseUrl?: string;
+};
+
+const REVIEW_ERROR_MESSAGE = "Unable to review the advice right now.";
 
 function resolveApiBaseUrl(baseUrl?: string) {
   return baseUrl ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 }
 
-function normalizeWorkbench(payload: EventWorkbenchResponse): EventWorkbenchViewModel {
+function normalizeReviewSnapshot(payload: AdviceReviewResponse): AdviceReviewSnapshot {
+  return {
+    id: payload.id,
+    reviewStatus: payload.review_status,
+    reviewedBy: payload.reviewed_by ?? null,
+    reviewedAt: payload.reviewed_at ?? null,
+  };
+}
+
+async function listAdviceReviewDetails({
+  eventId,
+  versionId,
+  session,
+  fetchImpl,
+  baseUrl,
+}: {
+  eventId: string;
+  versionId: string;
+  session: ServerSession;
+  fetchImpl: typeof fetch;
+  baseUrl?: string;
+}): Promise<Map<string, { outputMode: string | null; reviewedBy: string | null; reviewedAt: string | null }>> {
+  const url = new URL(`/api/v1/events/${eventId}/advice`, resolveApiBaseUrl(baseUrl));
+  url.searchParams.set("version_id", versionId);
+
+  try {
+    const response = await fetchImpl(url.toString(), {
+      cache: "no-store",
+      headers: withSessionHeaders(session, {
+        Accept: "application/json",
+      }),
+    });
+
+    if (!response.ok) {
+      return new Map();
+    }
+
+    const payload = (await response.json()) as AdviceListResponse;
+    return new Map(
+      payload.items.map((item) => [
+        item.id,
+        {
+          outputMode: item.output_mode ?? null,
+          reviewedBy: item.reviewed_by ?? null,
+          reviewedAt: item.reviewed_at ?? null,
+        },
+      ]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+function normalizeWorkbench(
+  payload: EventWorkbenchResponse,
+  adviceReviewDetails: Map<string, { outputMode: string | null; reviewedBy: string | null; reviewedAt: string | null }>,
+): EventWorkbenchViewModel {
   return {
     eventId: payload.event_id,
     versionId: payload.version_id,
@@ -133,29 +247,45 @@ function normalizeWorkbench(payload: EventWorkbenchResponse): EventWorkbenchView
       heatScore: item.heat_score,
       priceDirection: item.price_direction,
     })),
-    adviceSummary: payload.advice_summary.map((item) => ({
-      id: item.id,
-      type: item.type,
-      title: item.title,
-      confidence: item.confidence,
-      reviewStatus: item.review_status,
-    })),
+    adviceSummary: payload.advice_summary.map((item) => {
+      const reviewDetails = adviceReviewDetails.get(item.id);
+
+      return {
+        id: item.id,
+        type: item.type,
+        title: item.title,
+        confidence: item.confidence,
+        reviewStatus: item.review_status,
+        outputMode: reviewDetails?.outputMode ?? null,
+        reviewedBy: reviewDetails?.reviewedBy ?? null,
+        reviewedAt: reviewDetails?.reviewedAt ?? null,
+      };
+    }),
   };
 }
 
 export async function getEventWorkbench({
   eventId,
+  session,
   fetchImpl = fetch,
   baseUrl,
 }: GetEventWorkbenchOptions): Promise<EventWorkbenchFeed> {
+  const currentSession = await resolveServerSessionInput(session);
+  if (!currentSession) {
+    return {
+      workbench: null,
+      error: "Event workbench is temporarily unavailable.",
+    };
+  }
+
   const url = new URL(`/api/v1/events/${eventId}/workbench`, resolveApiBaseUrl(baseUrl));
 
   try {
     const response = await fetchImpl(url.toString(), {
       cache: "no-store",
-      headers: {
+      headers: withSessionHeaders(currentSession, {
         Accept: "application/json",
-      },
+      }),
     });
 
     if (!response.ok) {
@@ -166,8 +296,19 @@ export async function getEventWorkbench({
     }
 
     const payload = (await response.json()) as EventWorkbenchResponse;
+    const adviceReviewDetails =
+      payload.advice_summary.length > 0
+        ? await listAdviceReviewDetails({
+            eventId,
+            versionId: payload.version_id,
+            session: currentSession,
+            fetchImpl,
+            baseUrl,
+          })
+        : new Map();
+
     return {
-      workbench: normalizeWorkbench(payload),
+      workbench: normalizeWorkbench(payload, adviceReviewDetails),
       error: null,
     };
   } catch {
@@ -177,3 +318,113 @@ export async function getEventWorkbench({
     };
   }
 }
+
+export async function approveAdviceReview({
+  adviceId,
+  outputMode,
+  session,
+  fetchImpl = fetch,
+  baseUrl,
+}: ApproveAdviceReviewOptions): Promise<AdviceReviewActionResult> {
+  const currentSession = await resolveServerSessionInput(session);
+  if (!currentSession || !canReviewAdvice(currentSession) || !outputMode) {
+    return {
+      advice: null,
+      error: REVIEW_ERROR_MESSAGE,
+    };
+  }
+
+  try {
+    const idempotencyKey = randomUUID();
+    const response = await fetchImpl(new URL(`/api/v1/advice/${adviceId}/approve`, resolveApiBaseUrl(baseUrl)).toString(), {
+      method: "POST",
+      headers: {
+        ...withSessionHeaders(currentSession, {
+          Accept: "application/json",
+        }),
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        output_mode: outputMode,
+      }),
+    });
+
+    if (!response.ok) {
+      return {
+        advice: null,
+        error: REVIEW_ERROR_MESSAGE,
+      };
+    }
+
+    return {
+      advice: normalizeReviewSnapshot((await response.json()) as AdviceReviewResponse),
+      error: null,
+    };
+  } catch {
+    return {
+      advice: null,
+      error: REVIEW_ERROR_MESSAGE,
+    };
+  }
+}
+
+export async function rejectAdviceReview({
+  adviceId,
+  reason,
+  session,
+  fetchImpl = fetch,
+  baseUrl,
+}: RejectAdviceReviewOptions): Promise<AdviceReviewActionResult> {
+  const currentSession = await resolveServerSessionInput(session);
+  const trimmedReason = reason.trim();
+
+  if (!trimmedReason) {
+    return {
+      advice: null,
+      error: "A rejection reason is required.",
+    };
+  }
+
+  if (!currentSession || !canReviewAdvice(currentSession)) {
+    return {
+      advice: null,
+      error: REVIEW_ERROR_MESSAGE,
+    };
+  }
+
+  try {
+    const idempotencyKey = randomUUID();
+    const response = await fetchImpl(new URL(`/api/v1/advice/${adviceId}/reject`, resolveApiBaseUrl(baseUrl)).toString(), {
+      method: "POST",
+      headers: {
+        ...withSessionHeaders(currentSession, {
+          Accept: "application/json",
+        }),
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        reason: trimmedReason,
+      }),
+    });
+
+    if (!response.ok) {
+      return {
+        advice: null,
+        error: REVIEW_ERROR_MESSAGE,
+      };
+    }
+
+    return {
+      advice: normalizeReviewSnapshot((await response.json()) as AdviceReviewResponse),
+      error: null,
+    };
+  } catch {
+    return {
+      advice: null,
+      error: REVIEW_ERROR_MESSAGE,
+    };
+  }
+}
+import { randomUUID } from "node:crypto";

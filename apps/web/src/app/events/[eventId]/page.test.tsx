@@ -2,17 +2,44 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import EventDashboardPage from "./page";
+import { resolveServerSession } from "@/server/auth/__init__";
 import { getEventDashboard } from "@/server/dal/dashboard";
+
+vi.mock("@/server/auth/__init__", () => ({
+  resolveServerSession: vi.fn(),
+}));
 
 vi.mock("@/server/dal/dashboard", () => ({
   getEventDashboard: vi.fn(),
 }));
 
 const getEventDashboardMock = vi.mocked(getEventDashboard);
+const resolveServerSessionMock = vi.mocked(resolveServerSession);
 
 describe("EventDashboardPage", () => {
   beforeEach(() => {
     getEventDashboardMock.mockReset();
+    resolveServerSessionMock.mockReset();
+    resolveServerSessionMock.mockResolvedValue({
+      userId: "reviewer@example.com",
+      workspaceId: "00000000-0000-0000-0000-000000000001",
+      roles: ["risk_manager"],
+      attributes: {},
+      bearerToken: null,
+    });
+  });
+
+  it("renders the unauthorized boundary when the session is missing", async () => {
+    resolveServerSessionMock.mockResolvedValue(null);
+
+    const markup = renderToStaticMarkup(
+      await EventDashboardPage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    );
+
+    expect(markup).toContain("Access denied");
+    expect(getEventDashboardMock).not.toHaveBeenCalled();
   });
 
   it("renders the event dashboard snapshot", async () => {
@@ -68,6 +95,56 @@ describe("EventDashboardPage", () => {
     expect(markup).toContain("Central bank press conference");
     expect(markup).toContain("Projection refreshed from the latest baseline snapshot");
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/workbench"');
+    expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/audit"');
+  });
+
+  it("does not render the audit link when the session lacks audit permission", async () => {
+    resolveServerSessionMock.mockResolvedValue({
+      userId: "reviewer@example.com",
+      workspaceId: "00000000-0000-0000-0000-000000000001",
+      roles: ["portfolio_manager"],
+      attributes: {},
+      bearerToken: null,
+    });
+    getEventDashboardMock.mockResolvedValue({
+      dashboard: {
+        event: {
+          id: "11111111-1111-1111-1111-111111111111",
+          title: "Cross-border liquidity shock",
+          kind: "geopolitical",
+          status: "active",
+          severity: "critical",
+          uncertaintyLevel: "high",
+          primaryRegion: "EMEA",
+          primaryAssetClass: "rates",
+          updatedAt: "2026-03-19T08:30:00Z",
+        },
+        baseline: {
+          macroRegime: "policy_tightening",
+          expectationGap: 0.72,
+          crowdingScore: 0.66,
+          liquidityScore: 0.44,
+          pricingStateHint: "partially_priced",
+        },
+        primaryBranch: {
+          id: "33333333-3333-3333-3333-333333333333",
+          name: "Base case",
+          probability: 0.82,
+        },
+        topEvidence: [],
+        lastChangeSummary: null,
+      },
+      bootstrap: null,
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await EventDashboardPage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    );
+
+    expect(markup).not.toContain('href="/events/11111111-1111-1111-1111-111111111111/audit"');
   });
 
   it("renders a recoverable error state when the dashboard cannot be loaded", async () => {

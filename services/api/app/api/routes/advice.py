@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
+from app.api.authorization import require_advice_access
 from app.api.dependencies import DbSessionDep, IdempotencyKeyDep, PrincipalDep
 from app.application.core_records import (
     approve_advice as approve_advice_record,
@@ -27,6 +28,13 @@ async def approve_advice(
     idempotency_key: IdempotencyKeyDep,
 ) -> AdviceCard:
     _ = idempotency_key
+    await require_advice_access(
+        session,
+        principal=principal,
+        advice_id=advice_id,
+        permission="review_advice",
+        audit_role_denial=True,
+    )
     return await approve_advice_record(session, principal, advice_id, request)
 
 
@@ -43,4 +51,11 @@ async def reject_advice(
     idempotency_key: IdempotencyKeyDep,
 ) -> AdviceCard:
     _ = idempotency_key
+    await require_advice_access(
+        session,
+        principal=principal,
+        advice_id=advice_id,
+        permission="review_advice",
+        audit_role_denial=True,
+    )
     return await reject_advice_record(session, principal, advice_id, request)
