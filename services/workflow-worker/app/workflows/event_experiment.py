@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import cast
 from uuid import UUID
 
 from temporalio import workflow
 
+from app.observability import reset_correlation_id, resolve_correlation_id, set_correlation_id
 from app.activities import (
     create_experiment_branch,
     emit_branch_updated,
@@ -25,19 +27,20 @@ class EventExperimentWorkflow:
     @workflow.run
     async def run(self, payload: dict[str, object]) -> dict[str, str | None]:
         experiment = EventExperimentInput.model_validate(payload)
+        correlation_token = set_correlation_id(resolve_correlation_id(experiment.correlation_id))
         branch_id: str | None = None
-        await workflow.execute_activity(
-            mark_operation_running,
-            {
-                "operation_id": experiment.operation_id,
-                "status": "running",
-                "stage": "experiment_started",
-                "progress": 10,
-                "triggered_by": experiment.triggered_by,
-            },
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
         try:
+            await workflow.execute_activity(
+                mark_operation_running,
+                {
+                    "operation_id": experiment.operation_id,
+                    "status": "running",
+                    "stage": "experiment_started",
+                    "progress": 10,
+                    "triggered_by": experiment.triggered_by,
+                },
+                start_to_close_timeout=ACTIVITY_TIMEOUT,
+            )
             await workflow.execute_activity(
                 emit_operation_progress,
                 {
@@ -65,14 +68,15 @@ class EventExperimentWorkflow:
                 },
                 start_to_close_timeout=ACTIVITY_TIMEOUT,
             )
-            branch_id = branch_result["branch_id"]
+            branch_result_payload = cast(dict[str, object], branch_result)
+            branch_id = str(branch_result_payload["branch_id"])
             await workflow.execute_activity(
                 emit_branch_updated,
                 {
                     "workspace_id": experiment.workspace_id,
                     "event_id": experiment.event_id,
                     "branch_id": branch_id,
-                    "branch_kind": branch_result["branch_kind"],
+                    "branch_kind": str(branch_result_payload["branch_kind"]),
                     "triggered_by": experiment.triggered_by,
                 },
                 start_to_close_timeout=ACTIVITY_TIMEOUT,
@@ -104,6 +108,7 @@ class EventExperimentWorkflow:
                 start_to_close_timeout=ACTIVITY_TIMEOUT,
             )
             raise
+
         await workflow.execute_activity(
             mark_operation_succeeded,
             {
@@ -133,4 +138,7 @@ class EventExperimentWorkflow:
             status="succeeded",
             branch_id=branch_id,
         )
-        return result.model_dump()
+        try:
+            return result.model_dump()
+        finally:
+            reset_correlation_id(correlation_token)

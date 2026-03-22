@@ -5,6 +5,7 @@ from uuid import UUID
 
 from temporalio import workflow
 
+from app.observability import reset_correlation_id, resolve_correlation_id, set_correlation_id
 from app.activities import (
     create_replay_event_version,
     emit_event_state_changed,
@@ -45,18 +46,22 @@ class EventLifecycleWorkflow:
     @workflow.run
     async def run(self, payload: dict[str, str]) -> dict[str, object]:
         bootstrap = EventLifecycleBootstrapInput.model_validate(payload)
-        self._event_id = bootstrap.event_id
-        self._workflow_id = build_event_lifecycle_workflow_id(UUID(bootstrap.event_id))
-        self._workspace_id = bootstrap.workspace_id
-        self._status = "running"
-        while True:
-            await workflow.wait_condition(lambda: bool(self._pending_commands) or self._terminate_requested)
-            while self._pending_commands:
-                command = self._pending_commands.pop(0)
-                await self._process_lifecycle_command(command)
-            if self._terminate_requested:
-                break
-        return self.get_current_status()
+        correlation_token = set_correlation_id(resolve_correlation_id(bootstrap.correlation_id))
+        try:
+            self._event_id = bootstrap.event_id
+            self._workflow_id = build_event_lifecycle_workflow_id(UUID(bootstrap.event_id))
+            self._workspace_id = bootstrap.workspace_id
+            self._status = "running"
+            while True:
+                await workflow.wait_condition(lambda: bool(self._pending_commands) or self._terminate_requested)
+                while self._pending_commands:
+                    command = self._pending_commands.pop(0)
+                    await self._process_lifecycle_command(command)
+                if self._terminate_requested:
+                    break
+            return self.get_current_status()
+        finally:
+            reset_correlation_id(correlation_token)
 
     def _build_snapshot(self) -> LifecycleStatusSnapshot:
         return LifecycleStatusSnapshot(
@@ -73,38 +78,26 @@ class EventLifecycleWorkflow:
         self._latest_operation_id = command.operation_id
 
     async def _process_lifecycle_command(self, command: LifecycleSignalCommand) -> None:
-        if command.operation_id in self._cancelled_operation_ids:
-            await self._process_cancelled_command(command)
-            return
-        if command.action == "add_evidence":
-            await self._process_evidence_command(command)
-            return
-        if command.action == "request_replay":
-            await self._process_replay_command(command)
-            return
-
-        target_status = "frozen" if command.action == "freeze_event" else "active"
-        reason_code = "manual_freeze" if command.action == "freeze_event" else "manual_resume"
-        started_stage = "freeze_started" if command.action == "freeze_event" else "resume_started"
-        failed_stage = "freeze_failed" if command.action == "freeze_event" else "resume_failed"
-        lifecycle_status = "frozen" if target_status == "frozen" else "running"
-        await workflow.execute_activity(
-            mark_operation_running,
-            {
-                "operation_id": command.operation_id,
-                "status": "running",
-                "stage": started_stage,
-                "progress": 10,
-                "triggered_by": command.triggered_by,
-            },
-            start_to_close_timeout=ACTIVITY_TIMEOUT,
-        )
+        correlation_token = set_correlation_id(resolve_correlation_id(command.correlation_id))
         try:
+            if command.operation_id in self._cancelled_operation_ids:
+                await self._process_cancelled_command(command)
+                return
+            if command.action == "add_evidence":
+                await self._process_evidence_command(command)
+                return
+            if command.action == "request_replay":
+                await self._process_replay_command(command)
+                return
+
+            target_status = "frozen" if command.action == "freeze_event" else "active"
+            reason_code = "manual_freeze" if command.action == "freeze_event" else "manual_resume"
+            started_stage = "freeze_started" if command.action == "freeze_event" else "resume_started"
+            failed_stage = "freeze_failed" if command.action == "freeze_event" else "resume_failed"
+            lifecycle_status = "frozen" if target_status == "frozen" else "running"
             await workflow.execute_activity(
-                emit_operation_progress,
+                mark_operation_running,
                 {
-                    "event_id": self._event_id,
-                    "workspace_id": self._workspace_id,
                     "operation_id": command.operation_id,
                     "status": "running",
                     "stage": started_stage,
@@ -113,81 +106,97 @@ class EventLifecycleWorkflow:
                 },
                 start_to_close_timeout=ACTIVITY_TIMEOUT,
             )
-            if await self._cancel_if_requested(command):
-                return
-            result = await workflow.execute_activity(
-                persist_event_state_change,
-                {
-                    "event_id": self._event_id,
-                    "to_status": target_status,
-                    "reason_code": reason_code,
-                    "reason_text": command.reason,
-                    "triggered_by": command.triggered_by,
-                },
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-            )
-            self._status = lifecycle_status
-            if result["changed"]:
+            try:
                 await workflow.execute_activity(
-                    emit_event_state_changed,
+                    emit_operation_progress,
                     {
-                        "workspace_id": self._workspace_id,
                         "event_id": self._event_id,
-                        "from_status": result["from_status"],
-                        "to_status": result["to_status"],
+                        "workspace_id": self._workspace_id,
+                        "operation_id": command.operation_id,
+                        "status": "running",
+                        "stage": started_stage,
+                        "progress": 10,
                         "triggered_by": command.triggered_by,
                     },
                     start_to_close_timeout=ACTIVITY_TIMEOUT,
                 )
-            await workflow.execute_activity(
-                mark_operation_succeeded,
-                {
-                    "operation_id": command.operation_id,
-                    "status": "succeeded",
-                    "stage": "completed" if result["changed"] else "noop",
-                    "progress": 100,
-                    "triggered_by": command.triggered_by,
-                },
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-            )
-            await workflow.execute_activity(
-                emit_operation_completed,
-                {
-                    "event_id": self._event_id,
-                    "workspace_id": self._workspace_id,
-                    "operation_id": command.operation_id,
-                    "status": "succeeded",
-                    "triggered_by": command.triggered_by,
-                },
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-            )
-        except Exception as exc:
-            await workflow.execute_activity(
-                mark_operation_failed,
-                {
-                    "operation_id": command.operation_id,
-                    "status": "failed",
-                    "stage": failed_stage,
-                    "progress": 100,
-                    "triggered_by": command.triggered_by,
-                    "error_code": "workflow_activity_error",
-                    "error_message": str(exc),
-                },
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-            )
-            await workflow.execute_activity(
-                emit_operation_completed,
-                {
-                    "event_id": self._event_id,
-                    "workspace_id": self._workspace_id,
-                    "operation_id": command.operation_id,
-                    "status": "failed",
-                    "triggered_by": command.triggered_by,
-                    "error_code": "workflow_activity_error",
-                },
-                start_to_close_timeout=ACTIVITY_TIMEOUT,
-            )
-            raise
+                if await self._cancel_if_requested(command):
+                    return
+                result = await workflow.execute_activity(
+                    persist_event_state_change,
+                    {
+                        "event_id": self._event_id,
+                        "to_status": target_status,
+                        "reason_code": reason_code,
+                        "reason_text": command.reason,
+                        "triggered_by": command.triggered_by,
+                    },
+                    start_to_close_timeout=ACTIVITY_TIMEOUT,
+                )
+                self._status = lifecycle_status
+                if result["changed"]:
+                    await workflow.execute_activity(
+                        emit_event_state_changed,
+                        {
+                            "workspace_id": self._workspace_id,
+                            "event_id": self._event_id,
+                            "from_status": result["from_status"],
+                            "to_status": result["to_status"],
+                            "triggered_by": command.triggered_by,
+                        },
+                        start_to_close_timeout=ACTIVITY_TIMEOUT,
+                    )
+                await workflow.execute_activity(
+                    mark_operation_succeeded,
+                    {
+                        "operation_id": command.operation_id,
+                        "status": "succeeded",
+                        "stage": "completed" if result["changed"] else "noop",
+                        "progress": 100,
+                        "triggered_by": command.triggered_by,
+                    },
+                    start_to_close_timeout=ACTIVITY_TIMEOUT,
+                )
+                await workflow.execute_activity(
+                    emit_operation_completed,
+                    {
+                        "event_id": self._event_id,
+                        "workspace_id": self._workspace_id,
+                        "operation_id": command.operation_id,
+                        "status": "succeeded",
+                        "triggered_by": command.triggered_by,
+                    },
+                    start_to_close_timeout=ACTIVITY_TIMEOUT,
+                )
+            except Exception as exc:
+                await workflow.execute_activity(
+                    mark_operation_failed,
+                    {
+                        "operation_id": command.operation_id,
+                        "status": "failed",
+                        "stage": failed_stage,
+                        "progress": 100,
+                        "triggered_by": command.triggered_by,
+                        "error_code": "workflow_activity_error",
+                        "error_message": str(exc),
+                    },
+                    start_to_close_timeout=ACTIVITY_TIMEOUT,
+                )
+                await workflow.execute_activity(
+                    emit_operation_completed,
+                    {
+                        "event_id": self._event_id,
+                        "workspace_id": self._workspace_id,
+                        "operation_id": command.operation_id,
+                        "status": "failed",
+                        "triggered_by": command.triggered_by,
+                        "error_code": "workflow_activity_error",
+                    },
+                    start_to_close_timeout=ACTIVITY_TIMEOUT,
+                )
+                raise
+        finally:
+            reset_correlation_id(correlation_token)
 
     async def _process_cancelled_command(self, command: LifecycleSignalCommand) -> None:
         if command.operation_id in self._completed_cancelled_operation_ids:

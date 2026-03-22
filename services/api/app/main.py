@@ -8,6 +8,12 @@ from fastapi import FastAPI
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.infrastructure.db.session import SessionLocal, dispose_engine
+from app.infrastructure.observability import (
+    CORRELATION_ID_HEADER,
+    reset_correlation_id,
+    resolve_request_correlation_id,
+    set_correlation_id,
+)
 from app.infrastructure.outbox.relay import OutboxRelay
 from app.openapi import load_contract_openapi
 
@@ -39,6 +45,19 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(api_router)
+
+
+@app.middleware("http")
+async def correlation_middleware(request, call_next):
+    correlation_id = resolve_request_correlation_id(request)
+    token = set_correlation_id(correlation_id)
+    request.state.correlation_id = correlation_id
+    try:
+        response = await call_next(request)
+    finally:
+        reset_correlation_id(token)
+    response.headers[CORRELATION_ID_HEADER] = correlation_id
+    return response
 
 
 def custom_openapi() -> dict[str, Any]:

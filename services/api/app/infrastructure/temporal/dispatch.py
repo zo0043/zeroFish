@@ -7,6 +7,7 @@ from typing import Awaitable, Callable, Protocol
 from uuid import UUID
 
 from app.core.config import get_settings
+from app.infrastructure.observability import ensure_correlation_id
 from app.infrastructure.temporal.client import get_temporal_client
 
 EVENT_INTAKE_WORKFLOW_NAME = "event-intake"
@@ -323,6 +324,7 @@ class TemporalWorkflowDispatcher:
         triggered_by: str,
     ) -> WorkflowStartResult:
         workflow_id = build_event_intake_workflow_id(event_id)
+        correlation_id = ensure_correlation_id()
         return await self._start_workflow(
             workflow_name=EVENT_INTAKE_WORKFLOW_NAME,
             workflow_id=workflow_id,
@@ -331,6 +333,7 @@ class TemporalWorkflowDispatcher:
                 "event_id": str(event_id),
                 "workspace_id": str(workspace_id),
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -344,6 +347,7 @@ class TemporalWorkflowDispatcher:
         triggered_by: str,
     ) -> WorkflowStartResult:
         workflow_id = build_event_replay_workflow_id(event_id, operation_id)
+        correlation_id = ensure_correlation_id()
         return await self._start_workflow(
             workflow_name=EVENT_REPLAY_WORKFLOW_NAME,
             workflow_id=workflow_id,
@@ -353,6 +357,7 @@ class TemporalWorkflowDispatcher:
                 "workspace_id": str(workspace_id),
                 "reason_code": reason_code,
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -364,6 +369,7 @@ class TemporalWorkflowDispatcher:
         triggered_by: str,
     ) -> WorkflowStartResult:
         workflow_id = build_event_lifecycle_workflow_id(event_id)
+        correlation_id = ensure_correlation_id()
         return await self._start_workflow(
             workflow_name=EVENT_LIFECYCLE_WORKFLOW_NAME,
             workflow_id=workflow_id,
@@ -371,6 +377,7 @@ class TemporalWorkflowDispatcher:
                 "event_id": str(event_id),
                 "workspace_id": str(workspace_id),
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -388,6 +395,7 @@ class TemporalWorkflowDispatcher:
         triggered_by: str,
     ) -> WorkflowStartResult:
         workflow_id = build_event_experiment_workflow_id(event_id, operation_id)
+        correlation_id = ensure_correlation_id()
         return await self._start_workflow(
             workflow_name=EVENT_EXPERIMENT_WORKFLOW_NAME,
             workflow_id=workflow_id,
@@ -401,6 +409,7 @@ class TemporalWorkflowDispatcher:
                 "branch_probability": str(branch_probability),
                 "experiment_payload": json.dumps(experiment_payload),
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -413,6 +422,7 @@ class TemporalWorkflowDispatcher:
         trigger_replay: bool,
         triggered_by: str,
     ) -> str:
+        correlation_id = ensure_correlation_id()
         return await self._signal_workflow(
             workflow_id=build_event_lifecycle_workflow_id(event_id),
             signal_name="add_evidence",
@@ -421,6 +431,7 @@ class TemporalWorkflowDispatcher:
                 "evidence_ids": [str(evidence_id) for evidence_id in evidence_ids],
                 "trigger_replay": trigger_replay,
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -432,6 +443,7 @@ class TemporalWorkflowDispatcher:
         reason: str | None,
         triggered_by: str,
     ) -> str:
+        correlation_id = ensure_correlation_id()
         return await self._signal_workflow(
             workflow_id=build_event_lifecycle_workflow_id(event_id),
             signal_name="freeze_event",
@@ -439,6 +451,7 @@ class TemporalWorkflowDispatcher:
                 "operation_id": str(operation_id),
                 "reason": reason,
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -450,6 +463,7 @@ class TemporalWorkflowDispatcher:
         reason: str | None,
         triggered_by: str,
     ) -> str:
+        correlation_id = ensure_correlation_id()
         return await self._signal_workflow(
             workflow_id=build_event_lifecycle_workflow_id(event_id),
             signal_name="resume_event",
@@ -457,6 +471,7 @@ class TemporalWorkflowDispatcher:
                 "operation_id": str(operation_id),
                 "reason": reason,
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -468,6 +483,7 @@ class TemporalWorkflowDispatcher:
         reason_code: str,
         triggered_by: str,
     ) -> str:
+        correlation_id = ensure_correlation_id()
         return await self._signal_workflow(
             workflow_id=build_event_lifecycle_workflow_id(event_id),
             signal_name="request_replay",
@@ -475,6 +491,7 @@ class TemporalWorkflowDispatcher:
                 "operation_id": str(operation_id),
                 "reason_code": reason_code,
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 
@@ -485,12 +502,14 @@ class TemporalWorkflowDispatcher:
         operation_id: UUID,
         triggered_by: str,
     ) -> str:
+        correlation_id = ensure_correlation_id()
         return await self._signal_workflow(
             workflow_id=build_event_lifecycle_workflow_id(event_id),
             signal_name="cancel_requested",
             payload={
                 "operation_id": str(operation_id),
                 "triggered_by": triggered_by,
+                "correlation_id": correlation_id,
             },
         )
 

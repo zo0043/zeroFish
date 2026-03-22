@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -93,15 +94,72 @@ def test_workflow_contracts_validate_required_fields() -> None:
     assert command.evidence_ids == []
     assert command.trigger_replay is False
 
-    try:
-        EventIntakeInput(operation_id="op-1", event_id="evt-1", workspace_id="ws-1")
-    except ValidationError:
-        pass
-    else:
-        raise AssertionError("EventIntakeInput should require triggered_by")
+    with pytest.raises(ValidationError):
+        EventIntakeInput.model_validate(
+            {
+                "operation_id": "op-1",
+                "event_id": "evt-1",
+                "workspace_id": "ws-1",
+            }
+        )
 
     with pytest.raises(ValidationError):
-        LifecycleSignalCommand(action="freeze_event", triggered_by="worker")
+        LifecycleSignalCommand.model_validate(
+            {
+                "action": "freeze_event",
+                "triggered_by": "worker",
+            }
+        )
+
+
+def test_lifecycle_signal_command_defaults_do_not_share_evidence_lists() -> None:
+    from app.workflows.contracts import LifecycleSignalCommand
+
+    first = LifecycleSignalCommand(action="add_evidence", operation_id="op-1", triggered_by="worker")
+    second = LifecycleSignalCommand(action="add_evidence", operation_id="op-2", triggered_by="worker")
+
+    first.evidence_ids.append("ev-1")
+
+    assert first.evidence_ids == ["ev-1"]
+    assert second.evidence_ids == []
+
+
+@pytest.mark.asyncio
+async def test_event_replay_workflow_normalizes_and_resets_correlation_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.observability import get_correlation_id
+    from app.workflows.event_replay import EventReplayWorkflow
+
+    seen_correlation_ids: list[str | None] = []
+
+    async def fake_execute_activity(activity, arg, **kwargs):
+        del kwargs
+        seen_correlation_ids.append(get_correlation_id())
+        if activity.__name__ == "create_replay_event_version":
+            return SimpleNamespace(
+                event_id="00000000-0000-0000-0000-000000000111",
+                event_version_id="00000000-0000-0000-0000-000000000555",
+                version_no=2,
+            )
+        return {"ok": True}
+
+    monkeypatch.setattr("app.workflows.event_replay.workflow.execute_activity", fake_execute_activity)
+
+    await EventReplayWorkflow().run(
+        {
+            "operation_id": "00000000-0000-0000-0000-000000000333",
+            "event_id": "00000000-0000-0000-0000-000000000111",
+            "workspace_id": "00000000-0000-0000-0000-000000000222",
+            "reason_code": "new_evidence",
+            "triggered_by": "worker",
+            "correlation_id": " Trace-Replay-001 ",
+        }
+    )
+
+    assert seen_correlation_ids != []
+    assert set(seen_correlation_ids) == {"trace-replay-001"}
+    assert get_correlation_id() is None
 
 
 @pytest.mark.asyncio
@@ -272,11 +330,11 @@ async def test_event_replay_workflow_marks_operation_failed_when_activity_errors
         if activity.__name__ == "emit_operation_progress":
             return {"ok": True}
         if activity.__name__ == "create_replay_event_version":
-            return {
-                "event_id": "00000000-0000-0000-0000-000000000111",
-                "event_version_id": "00000000-0000-0000-0000-000000000555",
-                "version_no": 2,
-            }
+            return SimpleNamespace(
+                event_id="00000000-0000-0000-0000-000000000111",
+                event_version_id="00000000-0000-0000-0000-000000000555",
+                version_no=2,
+            )
         if activity.__name__ == "persist_baseline_snapshot":
             return {
                 "event_id": "00000000-0000-0000-0000-000000000111",

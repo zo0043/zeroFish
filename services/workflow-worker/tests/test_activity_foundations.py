@@ -110,7 +110,14 @@ def test_activity_contracts_validate_required_fields() -> None:
     assert outbox_result.event_type == "operation.completed"
 
     with pytest.raises(ValidationError):
-        OperationStatusUpdateInput(status="running", stage="baseline_snapshot", progress=25, triggered_by="worker")
+        OperationStatusUpdateInput.model_validate(
+            {
+                "status": "running",
+                "stage": "baseline_snapshot",
+                "progress": 25,
+                "triggered_by": "worker",
+            }
+        )
 
 
 @pytest.mark.asyncio
@@ -1161,6 +1168,9 @@ async def test_version_and_outbox_activities_persist_rows_to_database() -> None:
             assert outbox_rows[3].event_type == "operation.completed"
             assert outbox_rows[3].payload["event_id"] == "00000000-0000-0000-0000-000000000111"
             assert outbox_rows[3].payload["status"] == "succeeded"
+            correlation_ids = [row.payload.get("correlation_id") for row in outbox_rows]
+            assert all(isinstance(correlation_id, str) and correlation_id != "" for correlation_id in correlation_ids)
+            assert len(set(correlation_ids)) == 1
             assert outbox_version.event_type == "event.version.created"
             assert outbox_branch.event_type == "branch.updated"
             assert outbox_progress.event_type == "operation.progress"

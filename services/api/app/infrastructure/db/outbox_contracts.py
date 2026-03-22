@@ -12,6 +12,7 @@ class OutboxPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     triggered_by: str
+    correlation_id: str | None = None
 
 
 class EventCreatedPayload(OutboxPayload):
@@ -29,12 +30,15 @@ class EventStateChangedPayload(OutboxPayload):
     event_id: UUID
     from_status: str | None = None
     to_status: str
+    reason: str | None = None
 
 
 class BranchUpdatedPayload(OutboxPayload):
     event_id: UUID
     branch_id: UUID
     branch_kind: str | None = None
+    is_primary: bool | None = None
+    is_active: bool | None = None
 
 
 class GroupReactionCreatedPayload(OutboxPayload):
@@ -56,6 +60,8 @@ class AdviceReviewChangedPayload(OutboxPayload):
     event_version_id: UUID
     advice_card_id: UUID
     review_status: str
+    reason: str | None = None
+    comment: str | None = None
 
 
 class OperationProgressPayload(OutboxPayload):

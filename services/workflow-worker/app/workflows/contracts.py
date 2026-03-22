@@ -14,6 +14,7 @@ class EventIntakeInput(WorkflowModel):
     event_id: str
     workspace_id: str
     triggered_by: str
+    correlation_id: str | None = None
 
 
 class EventIntakeResult(WorkflowModel):
@@ -30,6 +31,7 @@ class EventReplayInput(WorkflowModel):
     workspace_id: str
     reason_code: str
     triggered_by: str
+    correlation_id: str | None = None
 
 
 class EventReplayResult(WorkflowModel):
@@ -50,6 +52,7 @@ class EventExperimentInput(WorkflowModel):
     branch_probability: float
     experiment_payload: dict[str, object]
     triggered_by: str
+    correlation_id: str | None = None
 
     @classmethod
     def model_validate(cls, obj, *args, **kwargs):
@@ -71,6 +74,7 @@ class EventLifecycleBootstrapInput(WorkflowModel):
     event_id: str
     workspace_id: str
     triggered_by: str
+    correlation_id: str | None = None
 
 
 class LifecycleSignalCommand(WorkflowModel):
@@ -81,6 +85,7 @@ class LifecycleSignalCommand(WorkflowModel):
     reason_code: str | None = None
     evidence_ids: list[str] = []
     trigger_replay: bool = False
+    correlation_id: str | None = None
 
 
 class LifecycleStatusSnapshot(WorkflowModel):

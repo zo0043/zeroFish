@@ -5,6 +5,23 @@ from uuid import UUID, uuid4
 from app.activities.contracts import OutboxMessageInput, OutboxMessageResult
 from app.infrastructure.db.models import OutboxEventRecord
 from app.infrastructure.db.session import get_session_factory
+from app.observability import with_correlation_payload
+
+
+def _require_text(value: str | None, *, field_name: str) -> str:
+    if value is None:
+        raise ValueError(f"{field_name} is required")
+    return value
+
+
+def _coerce_optional_int(value: object | None) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        return int(value)
+    raise ValueError(f"invalid integer payload value: {value!r}")
 
 
 def _coerce_outbox_payload(
@@ -17,15 +34,19 @@ def _coerce_outbox_payload(
     message_payload: dict[str, object] | None = None,
 ) -> OutboxMessageInput:
     if isinstance(payload, OutboxMessageInput):
-        return payload
+        return payload.model_copy(update={"payload": with_correlation_payload(payload.payload)})
     if isinstance(payload, dict):
-        return OutboxMessageInput.model_validate(payload)
+        normalized = dict(payload)
+        raw_payload = normalized.get("payload")
+        if isinstance(raw_payload, dict):
+            normalized["payload"] = with_correlation_payload(raw_payload)
+        return OutboxMessageInput.model_validate(normalized)
     return OutboxMessageInput(
-        workspace_id=workspace_id,
-        event_type=event_type,
-        aggregate_type=aggregate_type,
-        aggregate_id=aggregate_id,
-        payload=message_payload or {},
+        workspace_id=_require_text(workspace_id, field_name="workspace_id"),
+        event_type=_require_text(event_type, field_name="event_type"),
+        aggregate_type=_require_text(aggregate_type, field_name="aggregate_type"),
+        aggregate_id=_require_text(aggregate_id, field_name="aggregate_id"),
+        payload=with_correlation_payload(message_payload or {}),
     )
 
 
@@ -86,7 +107,7 @@ async def emit_event_version_created(
         message_payload={
             "event_id": str(resolved_payload.get("event_id", event_id)),
             "event_version_id": str(resolved_payload.get("event_version_id", event_version_id)),
-            "version_no": int(resolved_payload.get("version_no", version_no)),
+            "version_no": _coerce_optional_int(resolved_payload.get("version_no", version_no)),
             "triggered_by": str(resolved_payload.get("triggered_by", triggered_by)),
         },
     )
@@ -106,7 +127,7 @@ async def emit_event_state_changed(
     resolved_payload = payload or {}
     return await _emit_outbox_message(
         workspace_id=str(resolved_payload.get("workspace_id", workspace_id)),
-        event_type="event.state.changed",
+        event_type="event.status.changed",
         aggregate_type="event",
         aggregate_id=str(resolved_payload.get("event_id", event_id)),
         message_payload={
@@ -167,7 +188,7 @@ async def emit_operation_progress(
             "status": str(resolved_payload.get("status", status)),
             "stage": resolved_payload.get("stage", stage),
             "progress": (
-                int(resolved_payload.get("progress", progress))
+                _coerce_optional_int(resolved_payload.get("progress", progress))
                 if resolved_payload.get("progress", progress) is not None
                 else None
             ),

@@ -23,6 +23,7 @@ async def test_temporal_client_reuses_single_connection(monkeypatch: pytest.Monk
         temporal_client,
         "get_settings",
         lambda: Settings(
+            app_env="test",
             database_url="sqlite+aiosqlite:///:memory:",
             database_echo=False,
             outbox_relay_enabled=False,
@@ -32,6 +33,15 @@ async def test_temporal_client_reuses_single_connection(monkeypatch: pytest.Monk
             temporal_host="temporal.example:7233",
             temporal_namespace="unit-tests",
             temporal_task_queue="event-engine-tests",
+            oidc_issuer_url=None,
+            oidc_audience=None,
+            oidc_client_id=None,
+            oidc_client_secret=None,
+            oidc_jwks_url=None,
+            oidc_required=False,
+            auth_allow_stub_principal=True,
+            auth_session_cookie_name="zf_session",
+            auth_session_secret="local-session-secret",
         ),
     )
     monkeypatch.setattr(temporal_client.Client, "connect", fake_connect)
@@ -52,6 +62,7 @@ def test_get_workflow_dispatcher_uses_temporal_when_enabled(monkeypatch: pytest.
         dispatch,
         "get_settings",
         lambda: Settings(
+            app_env="test",
             database_url="sqlite+aiosqlite:///:memory:",
             database_echo=False,
             outbox_relay_enabled=False,
@@ -61,6 +72,15 @@ def test_get_workflow_dispatcher_uses_temporal_when_enabled(monkeypatch: pytest.
             temporal_host="temporal.example:7233",
             temporal_namespace="unit-tests",
             temporal_task_queue="event-engine-tests",
+            oidc_issuer_url=None,
+            oidc_audience=None,
+            oidc_client_id=None,
+            oidc_client_secret=None,
+            oidc_jwks_url=None,
+            oidc_required=False,
+            auth_allow_stub_principal=True,
+            auth_session_cookie_name="zf_session",
+            auth_session_secret="local-session-secret",
         ),
     )
 
@@ -70,13 +90,15 @@ def test_get_workflow_dispatcher_uses_temporal_when_enabled(monkeypatch: pytest.
 
 
 @pytest.mark.asyncio
-async def test_temporal_dispatcher_starts_expected_workflows() -> None:
+async def test_temporal_dispatcher_starts_expected_workflows(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.infrastructure.temporal.dispatch import (
         TemporalWorkflowDispatcher,
         build_event_experiment_workflow_id,
         build_event_intake_workflow_id,
         build_event_replay_workflow_id,
     )
+
+    monkeypatch.setattr("app.infrastructure.temporal.dispatch.ensure_correlation_id", lambda: "trace-temporal-001")
 
     event_id = UUID("00000000-0000-0000-0000-000000000111")
     operation_id = UUID("00000000-0000-0000-0000-000000000222")
@@ -154,6 +176,7 @@ async def test_temporal_dispatcher_starts_expected_workflows() -> None:
                 "event_id": str(event_id),
                 "workspace_id": str(workspace_id),
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-001",
             },
             "id": build_event_intake_workflow_id(event_id),
             "task_queue": "event-engine-tests",
@@ -166,6 +189,7 @@ async def test_temporal_dispatcher_starts_expected_workflows() -> None:
                 "workspace_id": str(workspace_id),
                 "reason_code": "new_evidence",
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-001",
             },
             "id": build_event_replay_workflow_id(event_id, operation_id),
             "task_queue": "event-engine-tests",
@@ -182,6 +206,7 @@ async def test_temporal_dispatcher_starts_expected_workflows() -> None:
                 "branch_probability": "0.35",
                 "experiment_payload": "{\"base_version_id\": \"00000000-0000-0000-0000-000000000222\", \"name\": \"Dollar squeeze what-if\"}",
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-001",
             },
             "id": build_event_experiment_workflow_id(event_id, operation_id),
             "task_queue": "event-engine-tests",
@@ -190,11 +215,15 @@ async def test_temporal_dispatcher_starts_expected_workflows() -> None:
 
 
 @pytest.mark.asyncio
-async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -> None:
+async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.infrastructure.temporal.dispatch import (
         TemporalWorkflowDispatcher,
         build_event_lifecycle_workflow_id,
     )
+
+    monkeypatch.setattr("app.infrastructure.temporal.dispatch.ensure_correlation_id", lambda: "trace-temporal-002")
 
     event_id = UUID("00000000-0000-0000-0000-000000000111")
     operation_id = UUID("00000000-0000-0000-0000-000000000222")
@@ -293,6 +322,7 @@ async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -
                 "event_id": str(event_id),
                 "workspace_id": str(workspace_id),
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-002",
             },
             "id": build_event_lifecycle_workflow_id(event_id),
             "task_queue": "event-engine-tests",
@@ -307,6 +337,7 @@ async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -
                 "evidence_ids": [str(operation_id)],
                 "trigger_replay": True,
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-002",
             },
         },
         {
@@ -316,6 +347,7 @@ async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -
                 "operation_id": str(operation_id),
                 "reason": "risk controls",
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-002",
             },
         },
         {
@@ -325,6 +357,7 @@ async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -
                 "operation_id": str(operation_id),
                 "reason": "new clearance",
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-002",
             },
         },
         {
@@ -334,6 +367,7 @@ async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -
                 "operation_id": str(operation_id),
                 "reason_code": "new_evidence",
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-002",
             },
         },
         {
@@ -342,6 +376,7 @@ async def test_temporal_dispatcher_bootstraps_and_signals_lifecycle_workflow() -
             "arg": {
                 "operation_id": str(operation_id),
                 "triggered_by": "tester",
+                "correlation_id": "trace-temporal-002",
             },
         },
     ]
