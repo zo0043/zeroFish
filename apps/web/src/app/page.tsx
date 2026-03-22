@@ -1,5 +1,6 @@
 import React from "react";
 
+import { routes } from "@/lib/routes";
 import { listHomeEvents } from "@/server/dal/events";
 
 function formatLabel(value: string) {
@@ -33,7 +34,7 @@ export default async function HomePage() {
             Monitor policy and geopolitical events with a single live feed sourced from the API.
             This is the first operator-facing slice of the MVP.
           </p>
-          <a className="detail-link" href="/events/new">
+          <a className="detail-link" href={routes.eventCreate()}>
             Create event
           </a>
         </div>
@@ -68,7 +69,7 @@ export default async function HomePage() {
                     <dd>{formatUpdatedAt(item.updatedAt)}</dd>
                   </div>
                 </dl>
-                <a className="detail-link" href={`/events/${item.id}`}>
+                <a className="detail-link" href={routes.eventDashboard(item.id)}>
                   Open dashboard
                 </a>
               </article>

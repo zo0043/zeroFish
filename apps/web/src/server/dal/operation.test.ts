@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ServerSession } from "@/server/auth/__init__";
+
 import { getOperationStatus } from "./operation";
+
+const session: ServerSession = {
+  userId: "reviewer@example.com",
+  workspaceId: "00000000-0000-0000-0000-000000000001",
+  roles: ["portfolio_manager"],
+  attributes: {},
+  bearerToken: null,
+};
 
 describe("getOperationStatus", () => {
   it("normalizes operation status data for the status page", async () => {
@@ -27,6 +37,7 @@ describe("getOperationStatus", () => {
     await expect(
       getOperationStatus({
         operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        session,
         fetchImpl,
         baseUrl: "http://127.0.0.1:8000",
       }),
@@ -66,6 +77,7 @@ describe("getOperationStatus", () => {
     await expect(
       getOperationStatus({
         operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        session,
         fetchImpl,
         baseUrl: "http://127.0.0.1:8000",
       }),
@@ -73,5 +85,55 @@ describe("getOperationStatus", () => {
       operation: null,
       error: "Operation status is temporarily unavailable.",
     });
+  });
+
+  it("forwards bearer auth and returns a safe denial state for forbidden operations", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+    });
+
+    await expect(
+      getOperationStatus({
+        operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        session: {
+          ...session,
+          bearerToken: "token-123",
+        },
+        fetchImpl,
+        baseUrl: "http://127.0.0.1:8000",
+      }),
+    ).resolves.toEqual({
+      operation: null,
+      error: "Operation status is temporarily unavailable.",
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/api/v1/operations/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Accept: "application/json",
+          Authorization: "Bearer token-123",
+        }),
+      }),
+    );
+  });
+
+  it("returns a safe empty payload without calling the API when the session is missing", async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      getOperationStatus({
+        operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        fetchImpl,
+        session: null,
+        baseUrl: "http://127.0.0.1:8000",
+      }),
+    ).resolves.toEqual({
+      operation: null,
+      error: "Operation status is temporarily unavailable.",
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

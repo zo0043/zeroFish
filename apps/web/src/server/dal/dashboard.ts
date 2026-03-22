@@ -1,3 +1,5 @@
+import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+
 type EventDashboardResponse = {
   event: {
     id: string;
@@ -98,6 +100,7 @@ export type EventDashboardFeed = {
 
 type GetEventDashboardOptions = {
   eventId: string;
+  session?: ServerSession | null;
   fetchImpl?: typeof fetch;
   baseUrl?: string;
 };
@@ -159,17 +162,27 @@ function normalizeBootstrap(payload: EventResourceResponse) {
 
 export async function getEventDashboard({
   eventId,
+  session,
   fetchImpl = fetch,
   baseUrl,
 }: GetEventDashboardOptions): Promise<EventDashboardFeed> {
+  const currentSession = await resolveServerSessionInput(session);
+  if (!currentSession) {
+    return {
+      dashboard: null,
+      bootstrap: null,
+      error: "Event dashboard is temporarily unavailable.",
+    };
+  }
+
   const url = new URL(`/api/v1/events/${eventId}/dashboard`, resolveApiBaseUrl(baseUrl));
 
   try {
     const response = await fetchImpl(url.toString(), {
       cache: "no-store",
-      headers: {
+      headers: withSessionHeaders(currentSession, {
         Accept: "application/json",
-      },
+      }),
     });
 
     if (!response.ok) {
@@ -177,9 +190,9 @@ export async function getEventDashboard({
         new URL(`/api/v1/events/${eventId}`, resolveApiBaseUrl(baseUrl)).toString(),
         {
           cache: "no-store",
-          headers: {
+          headers: withSessionHeaders(currentSession, {
             Accept: "application/json",
-          },
+          }),
         },
       );
 

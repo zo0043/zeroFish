@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { routes } from "@/lib/routes";
 import { createEvent } from "@/server/dal/create-event";
 
 export async function submitCreateEvent(formData: FormData) {
@@ -16,11 +17,11 @@ export async function submitCreateEvent(formData: FormData) {
   });
 
   if (result.operationId) {
-    redirect(`/operations/${result.operationId}`);
+    redirect(routes.operationDetail(result.operationId));
   }
 
   const params = new URLSearchParams({
     error: result.error ?? "Unable to create the event right now.",
   });
-  redirect(`/events/new?${params.toString()}`);
+  redirect(`${routes.eventCreate()}?${params.toString()}`);
 }

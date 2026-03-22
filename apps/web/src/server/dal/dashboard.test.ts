@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ServerSession } from "@/server/auth/__init__";
+
 import { getEventDashboard } from "./dashboard";
+
+const session: ServerSession = {
+  userId: "reviewer@example.com",
+  workspaceId: "00000000-0000-0000-0000-000000000001",
+  roles: ["risk_manager"],
+  attributes: {},
+  bearerToken: null,
+};
 
 describe("getEventDashboard", () => {
   it("normalizes dashboard data for the event detail page", async () => {
@@ -49,6 +59,7 @@ describe("getEventDashboard", () => {
     await expect(
       getEventDashboard({
         eventId: "11111111-1111-1111-1111-111111111111",
+        session,
         fetchImpl,
         baseUrl: "http://127.0.0.1:8000",
       }),
@@ -132,6 +143,7 @@ describe("getEventDashboard", () => {
     await expect(
       getEventDashboard({
         eventId: "11111111-1111-1111-1111-111111111111",
+        session,
         fetchImpl,
         baseUrl: "http://127.0.0.1:8000",
       }),
@@ -151,5 +163,24 @@ describe("getEventDashboard", () => {
       },
       error: null,
     });
+  });
+
+  it("returns a safe empty payload without calling the API when the session is missing", async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      getEventDashboard({
+        eventId: "11111111-1111-1111-1111-111111111111",
+        fetchImpl,
+        session: null,
+        baseUrl: "http://127.0.0.1:8000",
+      }),
+    ).resolves.toEqual({
+      dashboard: null,
+      bootstrap: null,
+      error: "Event dashboard is temporarily unavailable.",
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

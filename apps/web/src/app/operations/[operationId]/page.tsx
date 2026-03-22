@@ -1,6 +1,10 @@
 import React from "react";
 
 import { submitCancelOperation } from "./actions";
+import { PermissionGate } from "@/components/shared/PermissionGate";
+import { routes } from "@/lib/routes";
+import { resolveServerSession } from "@/server/auth/__init__";
+import UnauthorizedView from "@/app/unauthorized";
 import { getOperationStatus } from "@/server/dal/operation";
 
 type OperationStatusPageProps = {
@@ -37,7 +41,13 @@ function formatProgress(value: number | null) {
 export default async function OperationStatusPage({ params, searchParams }: OperationStatusPageProps) {
   const { operationId } = await Promise.resolve(params);
   const resolvedSearchParams = await Promise.resolve(searchParams ?? {});
-  const feed = await getOperationStatus({ operationId });
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return <UnauthorizedView />;
+  }
+
+  const feed = await getOperationStatus({ operationId, session });
 
   if (!feed.operation) {
     return (
@@ -47,7 +57,7 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
             <p className="eyebrow">Operation status</p>
             <h1>Status unavailable</h1>
             <p className="event-home__alert">{feed.error ?? "Operation status is temporarily unavailable."}</p>
-            <a className="detail-link" href="/">
+            <a className="detail-link" href={routes.eventsHome()}>
               Return to live events
             </a>
           </div>
@@ -57,15 +67,15 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
   }
 
   const { operation } = feed;
-  const eventHref = operation.targetType === "event" ? `/events/${operation.targetId}` : null;
-  const workbenchHref = operation.targetType === "event" ? `/events/${operation.targetId}/workbench` : null;
+  const eventHref = operation.targetType === "event" ? routes.eventDashboard(operation.targetId) : null;
+  const workbenchHref = operation.targetType === "event" ? routes.eventWorkbench(operation.targetId) : null;
 
   return (
     <main className="page-shell page-shell--home">
       <section className="event-detail">
         <div className="event-detail__hero">
           <p className="eyebrow">Operation status</p>
-          <a className="detail-link detail-link--muted" href="/">
+          <a className="detail-link detail-link--muted" href={routes.eventsHome()}>
             Back to live events
           </a>
           <h1>{formatLabel(operation.kind)}</h1>
@@ -78,11 +88,13 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
           </p>
           {resolvedSearchParams.error ? <p className="event-home__alert">{resolvedSearchParams.error}</p> : null}
           {operation.status === "accepted" || operation.status === "running" ? (
-            <form action={submitCancelOperation.bind(null, operation.id)}>
-              <button className="secondary-button" type="submit">
-                Cancel operation
-              </button>
-            </form>
+            <PermissionGate permission="modifyEvent" session={session}>
+              <form action={submitCancelOperation.bind(null, operation.id)}>
+                <button className="secondary-button" type="submit">
+                  Cancel operation
+                </button>
+              </form>
+            </PermissionGate>
           ) : null}
         </div>
 

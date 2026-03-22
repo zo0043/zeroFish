@@ -1,3 +1,5 @@
+import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+
 type OperationResponse = {
   id: string;
   kind: string;
@@ -37,6 +39,7 @@ export type OperationStatusFeed = {
 
 type GetOperationStatusOptions = {
   operationId: string;
+  session?: ServerSession | null;
   fetchImpl?: typeof fetch;
   baseUrl?: string;
 };
@@ -65,17 +68,26 @@ function normalizeOperation(payload: OperationResponse): OperationStatusViewMode
 
 export async function getOperationStatus({
   operationId,
+  session,
   fetchImpl = fetch,
   baseUrl,
 }: GetOperationStatusOptions): Promise<OperationStatusFeed> {
+  const currentSession = await resolveServerSessionInput(session);
+  if (!currentSession) {
+    return {
+      operation: null,
+      error: "Operation status is temporarily unavailable.",
+    };
+  }
+
   const url = new URL(`/api/v1/operations/${operationId}`, resolveApiBaseUrl(baseUrl));
 
   try {
     const response = await fetchImpl(url.toString(), {
       cache: "no-store",
-      headers: {
+      headers: withSessionHeaders(currentSession, {
         Accept: "application/json",
-      },
+      }),
     });
 
     if (!response.ok) {

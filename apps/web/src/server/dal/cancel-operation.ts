@@ -1,3 +1,5 @@
+import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+
 export type CancelOperationResult = {
   operationId: string | null;
   eventId: string | null;
@@ -7,6 +9,7 @@ export type CancelOperationResult = {
 
 type CancelOperationOptions = {
   operationId: string;
+  session?: ServerSession | null;
   fetchImpl?: typeof fetch;
   baseUrl?: string;
 };
@@ -17,17 +20,28 @@ function resolveApiBaseUrl(baseUrl?: string) {
 
 export async function cancelOperation({
   operationId,
+  session,
   fetchImpl = fetch,
   baseUrl,
 }: CancelOperationOptions): Promise<CancelOperationResult> {
+  const currentSession = await resolveServerSessionInput(session);
+  if (!currentSession) {
+    return {
+      operationId: null,
+      eventId: null,
+      status: null,
+      error: "Unable to cancel the operation right now.",
+    };
+  }
+
   const url = new URL(`/api/v1/operations/${operationId}/cancel`, resolveApiBaseUrl(baseUrl));
 
   try {
     const response = await fetchImpl(url.toString(), {
       method: "POST",
-      headers: {
+      headers: withSessionHeaders(currentSession, {
         Accept: "application/json",
-      },
+      }),
     });
 
     if (!response.ok) {

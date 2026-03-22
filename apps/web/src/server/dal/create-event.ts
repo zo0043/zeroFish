@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+
 export type CreateEventInput = {
   title: string;
   kind: string;
   manualHypothesis?: string;
+  session?: ServerSession | null;
   fetchImpl?: typeof fetch;
   uuidFactory?: () => string;
   baseUrl?: string;
@@ -23,10 +26,20 @@ export async function createEvent({
   title,
   kind,
   manualHypothesis,
+  session,
   fetchImpl = fetch,
   uuidFactory = randomUUID,
   baseUrl,
 }: CreateEventInput): Promise<CreateEventResult> {
+  const currentSession = await resolveServerSessionInput(session);
+  if (!currentSession) {
+    return {
+      eventId: null,
+      operationId: null,
+      error: "Unable to create the event right now.",
+    };
+  }
+
   const idempotencyKey = uuidFactory();
   const placeholderEvidenceId = uuidFactory();
 
@@ -34,7 +47,9 @@ export async function createEvent({
     const response = await fetchImpl(new URL("/api/v1/events", resolveApiBaseUrl(baseUrl)).toString(), {
       method: "POST",
       headers: {
-        Accept: "application/json",
+        ...withSessionHeaders(currentSession, {
+          Accept: "application/json",
+        }),
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKey,
       },

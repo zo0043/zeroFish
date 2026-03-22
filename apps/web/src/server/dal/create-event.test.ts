@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ServerSession } from "@/server/auth/__init__";
+
 import { createEvent } from "./create-event";
+
+const session: ServerSession = {
+  userId: "reviewer@example.com",
+  workspaceId: "00000000-0000-0000-0000-000000000001",
+  roles: ["portfolio_manager"],
+  attributes: {},
+  bearerToken: null,
+};
 
 describe("createEvent", () => {
   it("posts the MVP create payload and returns the accepted event id", async () => {
@@ -24,6 +34,7 @@ describe("createEvent", () => {
         title: "Central bank surprise guidance",
         kind: "policy",
         manualHypothesis: "Markets may underprice the second-order rates shock.",
+        session,
         fetchImpl,
         uuidFactory,
         baseUrl: "http://127.0.0.1:8000",
@@ -62,6 +73,7 @@ describe("createEvent", () => {
       createEvent({
         title: "Broken flow",
         kind: "policy",
+        session,
         fetchImpl,
         uuidFactory: () => "44444444-4444-4444-4444-444444444444",
         baseUrl: "http://127.0.0.1:8000",
@@ -71,5 +83,26 @@ describe("createEvent", () => {
       operationId: null,
       error: "Unable to create the event right now.",
     });
+  });
+
+  it("returns a form-friendly error without calling the API when the session is missing", async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      createEvent({
+        title: "Broken flow",
+        kind: "policy",
+        fetchImpl,
+        session: null,
+        uuidFactory: () => "44444444-4444-4444-4444-444444444444",
+        baseUrl: "http://127.0.0.1:8000",
+      }),
+    ).resolves.toEqual({
+      eventId: null,
+      operationId: null,
+      error: "Unable to create the event right now.",
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ServerSession } from "@/server/auth/__init__";
+
 import { cancelOperation } from "./cancel-operation";
+
+const session: ServerSession = {
+  userId: "reviewer@example.com",
+  workspaceId: "00000000-0000-0000-0000-000000000001",
+  roles: ["portfolio_manager"],
+  attributes: {},
+  bearerToken: null,
+};
 
 describe("cancelOperation", () => {
   it("posts to the cancel endpoint and returns the updated operation status", async () => {
@@ -17,6 +27,7 @@ describe("cancelOperation", () => {
     await expect(
       cancelOperation({
         operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        session,
         fetchImpl,
         baseUrl: "http://127.0.0.1:8000",
       }),
@@ -44,6 +55,7 @@ describe("cancelOperation", () => {
     await expect(
       cancelOperation({
         operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        session,
         fetchImpl,
         baseUrl: "http://127.0.0.1:8000",
       }),
@@ -53,5 +65,25 @@ describe("cancelOperation", () => {
       status: null,
       error: "Unable to cancel the operation right now.",
     });
+  });
+
+  it("returns a page-friendly error without calling the API when the session is missing", async () => {
+    const fetchImpl = vi.fn();
+
+    await expect(
+      cancelOperation({
+        operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        fetchImpl,
+        session: null,
+        baseUrl: "http://127.0.0.1:8000",
+      }),
+    ).resolves.toEqual({
+      operationId: null,
+      eventId: null,
+      status: null,
+      error: "Unable to cancel the operation right now.",
+    });
+
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

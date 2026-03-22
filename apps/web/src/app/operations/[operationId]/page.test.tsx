@@ -2,17 +2,44 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import OperationStatusPage from "./page";
+import { resolveServerSession } from "@/server/auth/__init__";
 import { getOperationStatus } from "@/server/dal/operation";
+
+vi.mock("@/server/auth/__init__", () => ({
+  resolveServerSession: vi.fn(),
+}));
 
 vi.mock("@/server/dal/operation", () => ({
   getOperationStatus: vi.fn(),
 }));
 
 const getOperationStatusMock = vi.mocked(getOperationStatus);
+const resolveServerSessionMock = vi.mocked(resolveServerSession);
 
 describe("OperationStatusPage", () => {
   beforeEach(() => {
     getOperationStatusMock.mockReset();
+    resolveServerSessionMock.mockReset();
+    resolveServerSessionMock.mockResolvedValue({
+      userId: "reviewer@example.com",
+      workspaceId: "00000000-0000-0000-0000-000000000001",
+      roles: ["portfolio_manager"],
+      attributes: {},
+      bearerToken: null,
+    });
+  });
+
+  it("renders the unauthorized boundary when the session is missing", async () => {
+    resolveServerSessionMock.mockResolvedValue(null);
+
+    const markup = renderToStaticMarkup(
+      await OperationStatusPage({
+        params: Promise.resolve({ operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }),
+      }),
+    );
+
+    expect(markup).toContain("Access denied");
+    expect(getOperationStatusMock).not.toHaveBeenCalled();
   });
 
   it("renders operation status details and next-step links", async () => {
@@ -93,5 +120,39 @@ describe("OperationStatusPage", () => {
     );
 
     expect(markup).not.toContain("Cancel operation");
+  });
+
+  it("renders operation-only recovery guidance for non-event targets", async () => {
+    getOperationStatusMock.mockResolvedValue({
+      operation: {
+        id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        kind: "projection_refresh",
+        targetType: "analysis_job",
+        targetId: "job-123",
+        workflowId: "projection-refresh:job-123",
+        status: "running",
+        stage: "analysis",
+        progress: 55,
+        errorCode: null,
+        errorMessage: "Unable to cancel the operation right now.",
+        requestedBy: "workflow-api-operator",
+        createdAt: "2026-03-19T13:00:00Z",
+        updatedAt: "2026-03-19T13:00:05Z",
+      },
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await OperationStatusPage({
+        params: Promise.resolve({ operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }),
+        searchParams: Promise.resolve({ error: "Unable to cancel the operation right now." }),
+      }),
+    );
+
+    expect(markup).toContain("projection refresh");
+    expect(markup).toContain("Unable to cancel the operation right now.");
+    expect(markup).toContain("This operation is not attached to an event detail flow.");
+    expect(markup).not.toContain("Open event dashboard");
+    expect(markup).not.toContain("Open event workbench");
   });
 });
