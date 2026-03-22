@@ -7,6 +7,8 @@
     "web:dev": "corepack pnpm --dir apps/web dev",
     "web:typecheck": "corepack pnpm --dir apps/web typecheck",
     "web:test": "corepack pnpm --dir apps/web test",
+    "web:e2e": "corepack pnpm --dir apps/web e2e",
+    "web:e2e:install": "corepack pnpm --dir apps/web e2e:install",
     "contracts:generate": "corepack pnpm --dir packages/contracts generate"
   }
 }

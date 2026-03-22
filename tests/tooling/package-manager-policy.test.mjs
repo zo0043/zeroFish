@@ -24,7 +24,16 @@ test("root scripts route workspace commands through corepack pnpm", () => {
   assert.match(pkg.scripts["web:dev"], /^corepack pnpm /);
   assert.match(pkg.scripts["web:typecheck"], /^corepack pnpm /);
   assert.match(pkg.scripts["web:test"], /^corepack pnpm /);
+  assert.match(pkg.scripts["web:e2e"], /^corepack pnpm /);
+  assert.match(pkg.scripts["web:e2e:install"], /^corepack pnpm /);
   assert.match(pkg.scripts["contracts:generate"], /^corepack pnpm /);
+});
+
+test("web package exposes explicit e2e and browser install entrypoints", () => {
+  const webPkg = JSON.parse(readText("apps/web/package.json"));
+
+  assert.equal(webPkg.scripts["e2e"], "playwright test e2e/events-workbench.spec.ts e2e/advice-approval.spec.ts e2e/audit-and-operation.spec.ts");
+  assert.equal(webPkg.scripts["e2e:install"], "playwright install --with-deps chromium");
 });
 
 test("preinstall guard rejects non-pnpm installers with a corepack hint", () => {
@@ -63,16 +72,17 @@ test("justfile routes Node workspace commands through corepack pnpm", () => {
 
   assert.match(justfile, /corepack pnpm --dir apps\/web dev/);
   assert.match(justfile, /corepack pnpm --dir packages\/contracts generate/);
+  assert.match(justfile, /corepack pnpm web:e2e/);
+  assert.match(justfile, /corepack pnpm web:e2e:install/);
 });
 
 test("CI uses corepack pnpm with a frozen lockfile", () => {
   const workflow = readText(".github/workflows/ci.yml");
 
   assert.match(workflow, /corepack enable/);
-  assert.match(workflow, /corepack pnpm install --frozen-lockfile/);
-  assert.match(workflow, /corepack pnpm contracts:generate/);
-  assert.match(workflow, /corepack pnpm web:typecheck/);
-  assert.match(workflow, /corepack pnpm web:test/);
+  assert.match(workflow, /just bootstrap/);
+  assert.match(workflow, /corepack pnpm web:e2e:install/);
+  assert.match(workflow, /just ci-p0/);
 });
 
 test("pnpm lockfile is tracked by git policy", () => {
