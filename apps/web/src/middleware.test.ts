@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { middleware } from "./middleware";
 import { withSessionHeaders } from "@/server/auth/session";
@@ -39,6 +39,10 @@ function buildRequest({
   };
 }
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("middleware", () => {
   it("redirects protected routes to /unauthorized when no auth is present", () => {
     const response = middleware(buildRequest({ pathname: "/events/new" }) as never);
@@ -48,6 +52,8 @@ describe("middleware", () => {
   });
 
   it("allows protected routes when a valid session cookie is present", () => {
+    vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
+
     const sessionPayload = JSON.stringify({
       user_id: "reviewer@example.com",
       workspace_id: "00000000-0000-0000-0000-000000000001",
@@ -73,6 +79,26 @@ describe("middleware", () => {
     );
 
     expect(response.status).toBe(200);
+  });
+
+  it("redirects when the session secret is not configured", () => {
+    const sessionPayload = JSON.stringify({
+      user_id: "reviewer@example.com",
+      workspace_id: "00000000-0000-0000-0000-000000000001",
+      roles: ["admin"],
+      attributes: {},
+    });
+
+    const response = middleware(
+      buildRequest({
+        pathname: "/events/new",
+        sessionCookie: sessionPayload,
+        sessionSignature: "any-signature",
+      }) as never,
+    );
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe("http://testserver/unauthorized");
   });
 
   it("redirects when the session cookie is unsigned", () => {
