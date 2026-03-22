@@ -32,7 +32,7 @@
 ### Playwright browser runner is not installed in the current harness
 
 - Impact: `apps/web/package.json` now declares `@playwright/test`, but the current harness has not installed and provisioned the browser runner yet.
-- Workaround: run the app dependency install (`corepack pnpm install --frozen-lockfile`) and Playwright browser install in a Node 20+ environment before treating browser runs as a hard local gate.
+- Workaround: run the app dependency install (`corepack pnpm install --frozen-lockfile`) and then the explicit browser entrypoint (`corepack pnpm web:e2e:install`) in a Node 20+ environment before treating browser runs as a hard local gate.
 
 ## Staging reference caveats
 

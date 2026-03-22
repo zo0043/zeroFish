@@ -9,6 +9,8 @@ corepack pnpm --dir apps/web dev
 corepack pnpm --dir apps/web build
 corepack pnpm --dir apps/web test
 corepack pnpm --dir apps/web typecheck
+corepack pnpm --dir apps/web e2e:install
+corepack pnpm --dir apps/web e2e
 ```
 
 ## Boundaries

@@ -102,6 +102,8 @@ corepack pnpm web:dev
 just test-api
 just test-worker
 just test-web
+corepack pnpm web:e2e:install
+corepack pnpm web:e2e
 just staging-smoke
 ```
 
@@ -114,6 +116,8 @@ just bootstrap
 just test-api
 just test-worker
 just test-web
+corepack pnpm web:e2e:install
+corepack pnpm web:e2e
 just staging-up
 just staging-smoke
 ```
