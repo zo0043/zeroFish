@@ -69,6 +69,11 @@ export function useEventStream({
 
         if (target === "eventAdviceSummary") {
           void queryClient.invalidateQueries({ queryKey: queryKeys.eventAdviceSummary(targetEventId) });
+          continue;
+        }
+
+        if (target === "eventExperimentCompare") {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.eventExperimentComparePrefix(targetEventId) });
         }
       }
     },

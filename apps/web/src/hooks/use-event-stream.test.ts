@@ -120,6 +120,7 @@ describe("useEventStream", () => {
     expect(getInvalidatedKeys(invalidateSpy)).toEqual([
       queryKeys.eventAdviceSummary(eventId),
       queryKeys.eventWorkbench(eventId),
+      queryKeys.eventExperimentComparePrefix(eventId),
     ]);
     expect(getInvalidatedKeys(invalidateSpy)).not.toContainEqual(queryKeys.eventDashboard(eventId));
     expect(getInvalidatedKeys(invalidateSpy)).not.toContainEqual(queryKeys.eventAudit(eventId));
@@ -170,6 +171,7 @@ describe("useEventStream", () => {
     expect(getInvalidatedKeys(invalidateSpy)).toEqual([
       queryKeys.eventAdviceSummary(eventId),
       queryKeys.eventWorkbench(eventId),
+      queryKeys.eventExperimentComparePrefix(eventId),
     ]);
 
     await act(async () => {
@@ -186,6 +188,7 @@ describe("useEventStream", () => {
     expect(getInvalidatedKeys(invalidateSpy)).toEqual([
       queryKeys.eventAdviceSummary(eventId),
       queryKeys.eventWorkbench(eventId),
+      queryKeys.eventExperimentComparePrefix(eventId),
       queryKeys.eventDashboard(eventId),
     ]);
   });
@@ -220,6 +223,7 @@ describe("useEventStream", () => {
       queryKeys.eventDashboard(eventId),
       queryKeys.eventWorkbench(eventId),
       queryKeys.eventAdviceSummary(eventId),
+      queryKeys.eventExperimentComparePrefix(eventId),
     ]);
   });
 
@@ -249,7 +253,10 @@ describe("useEventStream", () => {
     });
     await flushEffects();
 
-    expect(getInvalidatedKeys(invalidateSpy)).toEqual([queryKeys.eventWorkbench(eventId)]);
+    expect(getInvalidatedKeys(invalidateSpy)).toEqual([
+      queryKeys.eventWorkbench(eventId),
+      queryKeys.eventExperimentComparePrefix(eventId),
+    ]);
     expect(getInvalidatedKeys(invalidateSpy)).not.toContainEqual(queryKeys.eventDashboard(eventId));
     expect(getInvalidatedKeys(invalidateSpy)).not.toContainEqual(queryKeys.eventAdviceSummary(eventId));
   });

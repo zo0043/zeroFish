@@ -58,7 +58,7 @@ function resolveStreamTargets(pathname: string | null) {
     };
   }
 
-  const eventMatch = pathname.match(/^\/events\/([^/]+?)(?:\/(audit|workbench))?\/?$/);
+  const eventMatch = pathname.match(/^\/events\/([^/]+?)(?:\/(audit|workbench|compare))?\/?$/);
   if (eventMatch && eventMatch[1] !== "new") {
     return {
       eventId: decodeURIComponent(eventMatch[1]),
