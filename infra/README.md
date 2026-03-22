@@ -46,8 +46,7 @@ docker compose -f infra/docker/docker-compose.staging.yml --profile full-stack u
 
 The staging file intentionally stays close to the current repo state:
 
-- it mounts the checked-out repo into generic Python and Node images because the repo does not yet ship service Dockerfiles
-- it installs runtime dependencies at container start
+- it now builds service images from tracked Dockerfiles for API, worker, and web
 - it keeps the same seeded identities and workspace contract from `.env.example`
 - it should be treated as a reference baseline, not as a production deployment recipe
 

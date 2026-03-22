@@ -62,9 +62,11 @@ services:
       - staging-minio-data:/data
 
   api:
-    image: python:3.12-slim
+    build:
+      context: ../..
+      dockerfile: services/api/Dockerfile
+    image: zerofish-api:staging
     profiles: ["full-stack"]
-    working_dir: /workspace
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,20 +93,17 @@ services:
       DEMO_WORKSPACE_SLUG: ws_demo
       DEMO_REVIEWER_EMAIL: reviewer@example.com
       DEMO_OUTSIDER_EMAIL: outsider@example.com
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-local-session-secret}
       AUTH_ALLOW_STUB_PRINCIPAL: "false"
     ports:
       - "8000:8000"
-    volumes:
-      - ../..:/workspace
-    command:
-      - /bin/sh
-      - -lc
-      - python -m pip install -e 'services/api[dev]' && python -m alembic -c services/api/alembic.ini upgrade head && PYTHONPATH=services/api python services/api/scripts/seed_group_templates.py --scope global && cd services/api && uvicorn app.main:app --host 0.0.0.0 --port 8000
 
   worker:
-    image: python:3.12-slim
+    build:
+      context: ../..
+      dockerfile: services/workflow-worker/Dockerfile
+    image: zerofish-worker:staging
     profiles: ["full-stack"]
-    working_dir: /workspace
     depends_on:
       postgres:
         condition: service_healthy
@@ -124,18 +123,17 @@ services:
       DEMO_WORKSPACE_SLUG: ws_demo
       DEMO_REVIEWER_EMAIL: reviewer@example.com
       DEMO_OUTSIDER_EMAIL: outsider@example.com
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-local-session-secret}
       AUTH_ALLOW_STUB_PRINCIPAL: "false"
-    volumes:
-      - ../..:/workspace
-    command:
-      - /bin/sh
-      - -lc
-      - python -m pip install -e services/workflow-worker && cd services/workflow-worker && python -m app.main
 
   web:
-    image: node:20-bookworm
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://api:8000
+    image: zerofish-web:staging
     profiles: ["full-stack"]
-    working_dir: /workspace
     depends_on:
       api:
         condition: service_started
@@ -143,12 +141,6 @@ services:
       NEXT_PUBLIC_API_BASE_URL: http://api:8000
     ports:
       - "3000:3000"
-    volumes:
-      - ../..:/workspace
-    command:
-      - /bin/sh
-      - -lc
-      - corepack enable && corepack pnpm install --frozen-lockfile && corepack pnpm --dir apps/web dev --hostname 0.0.0.0 --port 3000
 
 volumes:
   staging-postgres-data:
