@@ -75,7 +75,6 @@ async def test_create_event_persists_generated_workflow_id(workflow_api_env) -> 
         json={
             "title": "Policy coordination stress test",
             "kind": "policy",
-            "initial_evidence_ids": [str(uuid4())],
         },
     )
 
@@ -144,7 +143,6 @@ async def test_get_operation_returns_current_status_for_created_event(workflow_a
         json={
             "title": "Operation status landing page",
             "kind": "policy",
-            "initial_evidence_ids": [str(uuid4())],
         },
     )
 
@@ -175,7 +173,6 @@ async def test_get_event_resource_returns_created_event_without_projection(workf
         json={
             "title": "Projection bootstrap resource",
             "kind": "policy",
-            "initial_evidence_ids": [str(uuid4())],
         },
     )
 

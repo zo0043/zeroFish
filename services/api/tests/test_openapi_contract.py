@@ -22,3 +22,11 @@ def test_attach_evidence_contract_includes_manual_entries():
 
     assert "manual_entries" in schema["properties"]
     assert "required" not in schema or "evidence_ids" not in schema.get("required", [])
+
+
+def test_create_event_contract_allows_omitting_initial_evidence_ids():
+    schema = app.openapi()["components"]["schemas"]["CreateEventRequest"]
+
+    assert schema["required"] == ["title", "kind"]
+    assert "initial_evidence_ids" in schema["properties"]
+    assert "minItems" not in schema["properties"]["initial_evidence_ids"]

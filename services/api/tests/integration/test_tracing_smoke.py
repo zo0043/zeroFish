@@ -150,7 +150,6 @@ async def test_create_event_dispatch_reads_request_correlation_id(
         json={
             "title": "Tracing smoke",
             "kind": "policy",
-            "initial_evidence_ids": [str(uuid4())],
         },
     )
 
