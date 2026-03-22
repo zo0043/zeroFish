@@ -29,12 +29,15 @@ from app.contracts import (
     DashboardEvidenceItem,
     DashboardPrimaryBranch,
     EventDashboardResponse,
+    EventExperimentCompareResponse,
     EventListItem,
     EventListResponse,
     EventResource,
     EventVersion,
     EventVersionListResponse,
     EventWorkbenchResponse,
+    ExperimentCompareSide,
+    ExperimentCompareStatus,
     GroupReaction as GroupReactionResponse,
     GroupMatrixRow,
     GroupReactionListResponse,
@@ -621,6 +624,118 @@ async def get_event_workbench(
         advice_summary=[
             AdviceSummaryItem.model_validate(item) for item in (projection.advice_summary or [])
         ],
+    )
+
+
+def _group_matrix_from_reactions(rows: list[GroupReactionResponse]) -> list[GroupMatrixRow]:
+    matrix_by_group: dict[str, GroupMatrixRow] = {}
+    for reaction in rows:
+        row = matrix_by_group.setdefault(
+            reaction.group_code,
+            GroupMatrixRow(group_code=reaction.group_code, group_state=reaction.group_state),
+        )
+        if reaction.group_state is not None and row.group_state is None:
+            row.group_state = reaction.group_state
+        reaction_window = str(reaction.reaction_window)
+        if reaction_window == "T1D":
+            row.T1D = reaction.stance
+        elif reaction_window == "T3D":
+            row.T3D = reaction.stance
+        elif reaction_window == "T2W":
+            row.T2W = reaction.stance
+        elif reaction_window == "T1M":
+            row.T1M = reaction.stance
+    return list(matrix_by_group.values())
+
+
+async def _build_compare_side(
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    event_id: UUID,
+    version_id: UUID,
+    branch_id: UUID,
+) -> tuple[ExperimentCompareSide, list[str]]:
+    reactions = await list_group_reactions(session, principal, event_id, version_id, branch_id, None)
+    market_impacts = await list_market_impacts(session, principal, event_id, version_id, branch_id, None, None)
+
+    missing_sections: list[str] = []
+    pricing_state: PricingStateResponse | None = None
+    try:
+        pricing_state = await get_pricing_state(session, principal, event_id, version_id, branch_id)
+    except HTTPException as exc:
+        if exc.status_code != status.HTTP_404_NOT_FOUND:
+            raise
+        missing_sections.append("pricing_state")
+
+    group_matrix = _group_matrix_from_reactions(reactions.items)
+    if not group_matrix:
+        missing_sections.append("group_matrix")
+    if not market_impacts.items:
+        missing_sections.append("market_impacts")
+
+    return (
+        ExperimentCompareSide(
+            group_matrix=group_matrix,
+            pricing_state=pricing_state,
+            market_impacts=market_impacts.items,
+        ),
+        missing_sections,
+    )
+
+
+async def get_event_experiment_compare(
+    session: AsyncSession,
+    principal: Principal,
+    event_id: UUID,
+    version_id: UUID | None,
+    branch_id: UUID,
+) -> EventExperimentCompareResponse:
+    event = await get_event(session, principal, event_id)
+    version = await _resolve_event_version_for_event(session, event, version_id)
+    if version is None:
+        raise _not_found("event version", "latest")
+
+    experiment_branch = await session.get(ScenarioBranchORM, branch_id)
+    if experiment_branch is None or experiment_branch.event_id != event.id:
+        raise _not_found("branch", branch_id)
+    if experiment_branch.parent_branch_id is None:
+        raise _not_found("baseline branch", f"parent for {branch_id}")
+
+    baseline_branch = await session.get(ScenarioBranchORM, experiment_branch.parent_branch_id)
+    if baseline_branch is None or baseline_branch.event_id != event.id:
+        raise _not_found("branch", experiment_branch.parent_branch_id)
+
+    baseline_side, baseline_missing = await _build_compare_side(
+        session,
+        principal,
+        event_id=event.id,
+        version_id=version.id,
+        branch_id=baseline_branch.id,
+    )
+    experiment_side, experiment_missing = await _build_compare_side(
+        session,
+        principal,
+        event_id=event.id,
+        version_id=version.id,
+        branch_id=experiment_branch.id,
+    )
+
+    compare_ready = len(experiment_missing) == 0
+    message = None if compare_ready else "Experiment branch exists, but one or more comparison sections are not ready yet."
+
+    return EventExperimentCompareResponse(
+        event_id=event.id,
+        version_id=version.id,
+        baseline_branch=_to_scenario_branch(baseline_branch),
+        experiment_branch=_to_scenario_branch(experiment_branch),
+        baseline=baseline_side,
+        experiment=experiment_side,
+        status=ExperimentCompareStatus(
+            compare_ready=compare_ready,
+            missing_sections=experiment_missing if experiment_missing else baseline_missing,
+            message=message,
+        ),
     )
 
 
@@ -1212,7 +1327,39 @@ async def get_operation_response(
     operation = await get_operation(session, principal, operation_id)
     from app.contracts import OperationResponse
 
-    return OperationResponse.model_validate(operation)
+    compare_context = None
+    if operation.target_type == "experiment":
+        try:
+            branch = await session.get(ScenarioBranchORM, UUID(operation.target_id))
+        except ValueError:
+            branch = None
+
+        experiment_payload = None if branch is None else (branch.trigger_conditions or {}).get("experiment")
+        base_version_id = experiment_payload.get("base_version_id") if isinstance(experiment_payload, dict) else None
+        if branch is not None and base_version_id is not None:
+            compare_context = OperationResponse.CompareContext(
+                event_id=branch.event_id,
+                branch_id=branch.id,
+                version_id=UUID(str(base_version_id)),
+            )
+
+    return OperationResponse(
+        id=operation.id,
+        workspace_id=operation.workspace_id,
+        kind=operation.kind,
+        target_type=operation.target_type,
+        target_id=operation.target_id,
+        workflow_id=operation.workflow_id,
+        status=operation.status,
+        stage=operation.stage,
+        progress=operation.progress,
+        error_code=operation.error_code,
+        error_message=operation.error_message,
+        compare_context=compare_context,
+        requested_by=operation.requested_by,
+        created_at=operation.created_at,
+        updated_at=operation.updated_at,
+    )
 
 
 def _portfolio_hedge_gap_score(

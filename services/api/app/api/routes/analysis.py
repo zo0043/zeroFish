@@ -8,6 +8,7 @@ from app.api.authorization import require_event_access
 from app.api.dependencies import DbSessionDep, IdempotencyKeyDep, PrincipalDep
 from app.application.core_records import (
     create_experiment as create_experiment_record,
+    get_event_experiment_compare as get_event_experiment_compare_record,
     get_event_workbench as get_event_workbench_record,
     get_pricing_state as get_pricing_state_record,
     list_advice as list_advice_record,
@@ -18,6 +19,7 @@ from app.contracts import (
     AcceptedOperationResponse,
     AdviceListResponse,
     CreateExperimentRequest,
+    EventExperimentCompareResponse,
     EventWorkbenchResponse,
     GroupReactionListResponse,
     Horizon,
@@ -28,6 +30,23 @@ from app.contracts import (
 )
 
 router = APIRouter(prefix="/api/v1/events")
+
+
+@router.get(
+    "/{event_id}/compare",
+    response_model=EventExperimentCompareResponse,
+    tags=["Workbench"],
+    operation_id="getEventExperimentCompare",
+)
+async def get_event_experiment_compare(
+    event_id: UUID,
+    session: DbSessionDep,
+    principal: PrincipalDep,
+    branch_id: UUID = Query(...),
+    version_id: UUID | None = Query(default=None),
+) -> EventExperimentCompareResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
+    return await get_event_experiment_compare_record(session, principal, event_id, version_id, branch_id)
 
 
 @router.get(

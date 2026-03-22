@@ -174,6 +174,28 @@ class EventWorkbenchResponse(ApiModel):
     advice_summary: list[AdviceSummaryItem] = Field(default_factory=list)
 
 
+class ExperimentCompareSide(ApiModel):
+    group_matrix: list[GroupMatrixRow] = Field(default_factory=list)
+    pricing_state: PricingStateResponse | None = None
+    market_impacts: list[MarketImpact] = Field(default_factory=list)
+
+
+class ExperimentCompareStatus(ApiModel):
+    compare_ready: bool
+    missing_sections: list[str] = Field(default_factory=list)
+    message: str | None = None
+
+
+class EventExperimentCompareResponse(ApiModel):
+    event_id: UUID
+    version_id: UUID
+    baseline_branch: ScenarioBranch
+    experiment_branch: ScenarioBranch
+    baseline: ExperimentCompareSide
+    experiment: ExperimentCompareSide
+    status: ExperimentCompareStatus
+
+
 class TimelineEntry(ApiModel):
     id: UUID
     entry_type: str
@@ -327,6 +349,11 @@ class AuditLogListResponse(ApiModel):
 
 
 class OperationResponse(ApiModel):
+    class CompareContext(ApiModel):
+        event_id: UUID
+        branch_id: UUID
+        version_id: UUID
+
     id: UUID
     workspace_id: UUID
     kind: str
@@ -338,6 +365,7 @@ class OperationResponse(ApiModel):
     progress: int | None = None
     error_code: str | None = None
     error_message: str | None = None
+    compare_context: CompareContext | None = None
     requested_by: str
     created_at: datetime
     updated_at: datetime

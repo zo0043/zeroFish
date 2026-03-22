@@ -68,6 +68,8 @@ async def analysis_api_env() -> AsyncIterator[tuple[AsyncClient, async_sessionma
 async def _seed_analysis_records(
     session_factory: async_sessionmaker[AsyncSession],
     principal: Principal,
+    *,
+    slug: str = "cross-border-liquidity-shock",
 ) -> tuple[UUID, UUID, UUID]:
     from app.domain.enums import (
         AdviceType,
@@ -97,8 +99,8 @@ async def _seed_analysis_records(
     async with session_factory() as session:
         event = Event(
             workspace_id=principal.workspace_id,
-            title="Cross-border liquidity shock",
-            slug="cross-border-liquidity-shock",
+            title=slug.replace("-", " ").title(),
+            slug=slug,
             kind=EventKind.GEOPOLITICAL,
             status=EventStatus.ACTIVE,
             severity=Severity.CRITICAL,
@@ -136,19 +138,21 @@ async def _seed_analysis_records(
         event.latest_version_id = version.id
         event.current_primary_branch_id = branch.id
 
-        template = GroupTemplate(
-            group_code="macro_fast_money",
-            name="Macro fast money",
-            objective="Capture repricing",
-            risk_preference="high",
-            information_access="cross-asset tape",
-            reaction_lag=Horizon.T1D,
-            constraints=["tight stop loss"],
-            error_patterns=["overreaction"],
-            amplifier_role="first-move amplifier",
-        )
-        session.add(template)
-        await session.flush()
+        template = await session.scalar(select(GroupTemplate).where(GroupTemplate.group_code == "macro_fast_money"))
+        if template is None:
+            template = GroupTemplate(
+                group_code="macro_fast_money",
+                name="Macro fast money",
+                objective="Capture repricing",
+                risk_preference="high",
+                information_access="cross-asset tape",
+                reaction_lag=Horizon.T1D,
+                constraints=["tight stop loss"],
+                error_patterns=["overreaction"],
+                amplifier_role="first-move amplifier",
+            )
+            session.add(template)
+            await session.flush()
 
         snapshot = GroupStateSnapshot(
             event_id=event.id,
@@ -273,6 +277,104 @@ async def _seed_analysis_records(
 
         await session.commit()
         return event.id, version.id, branch.id
+
+
+async def _seed_experiment_branch_records(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    event_id: UUID,
+    version_id: UUID,
+    parent_branch_id: UUID,
+    include_results: bool = True,
+) -> UUID:
+    from app.domain.enums import AssetClass, BranchKind, Horizon, PricingStateHint
+    from app.infrastructure.db.models import GroupReaction, GroupStateSnapshot, GroupTemplate, MarketImpact, PricingStateAssessment, ScenarioBranch
+
+    async with session_factory() as session:
+        template = await session.scalar(select(GroupTemplate).where(GroupTemplate.group_code == "macro_fast_money"))
+        assert template is not None
+
+        branch = ScenarioBranch(
+            event_id=event_id,
+            parent_branch_id=parent_branch_id,
+            branch_kind=BranchKind.SECONDARY_SHOCK,
+            name="Dollar squeeze what-if",
+            description="Experiment branch",
+            branch_depth=1,
+            is_primary=False,
+            is_active=True,
+            trigger_conditions={"experiment": {"name": "Dollar squeeze what-if"}},
+            invalidation_conditions={},
+            time_window={},
+            current_probability=0.35,
+            current_confidence=0.57,
+        )
+        session.add(branch)
+        await session.flush()
+
+        if include_results:
+            snapshot = GroupStateSnapshot(
+                event_id=event_id,
+                event_version_id=version_id,
+                branch_id=branch.id,
+                group_template_id=template.id,
+                group_code=template.group_code,
+                group_state="squeezed",
+                crowding_score=0.88,
+                forced_action_probability=0.51,
+                constraints=["short-covering"],
+                reaction_window=Horizon.T1D,
+                rationale="Counterfactual branch increases squeeze intensity",
+            )
+            session.add(snapshot)
+            await session.flush()
+
+            session.add_all(
+                [
+                    GroupReaction(
+                        event_id=event_id,
+                        event_version_id=version_id,
+                        branch_id=branch.id,
+                        group_template_id=template.id,
+                        group_code=template.group_code,
+                        group_state_snapshot_id=snapshot.id,
+                        group_state="squeezed",
+                        stance="forced covering",
+                        reaction_window=Horizon.T1D,
+                        confidence=0.84,
+                        expected_actions=["cover shorts"],
+                        impact_summary="More violent front-end repricing",
+                        evidence_summary="Experiment assumes policy surprise persists",
+                    ),
+                    PricingStateAssessment(
+                        event_id=event_id,
+                        event_version_id=version_id,
+                        branch_id=branch.id,
+                        state=PricingStateHint.UNPRICED,
+                        squeeze_risk_score=0.92,
+                        volatility_shock_score=0.83,
+                        liquidity_fragility_score=0.74,
+                        stop_out_risk_score=0.61,
+                        rationale="Experiment branch concentrates front-end stress",
+                    ),
+                    MarketImpact(
+                        event_id=event_id,
+                        event_version_id=version_id,
+                        branch_id=branch.id,
+                        asset_class=AssetClass.RATES,
+                        asset_key="US2Y",
+                        horizon=Horizon.T1D,
+                        price_direction="down",
+                        volatility_direction="up",
+                        liquidity_direction="down",
+                        heat_score=0.94,
+                        primary_drivers=["counterfactual front-end squeeze"],
+                    ),
+                ]
+            )
+
+        await session.commit()
+        return branch.id
 
 
 async def _get_advice_id_by_title(
@@ -488,6 +590,94 @@ async def test_workbench_reads_projection_snapshot(analysis_api_env) -> None:
     assert payload["pricing_state"]["state"] == "partially_priced"
     assert payload["heatmap"][0]["asset_key"] == "US2Y"
     assert payload["advice_summary"][0]["title"] == "Stay defensive in front-end duration"
+
+
+@pytest.mark.asyncio
+async def test_compare_returns_baseline_and_experiment_branch_data(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, version_id, baseline_branch_id = await _seed_analysis_records(session_factory, principal)
+    experiment_branch_id = await _seed_experiment_branch_records(
+        session_factory,
+        event_id=event_id,
+        version_id=version_id,
+        parent_branch_id=baseline_branch_id,
+    )
+
+    response = await client.get(
+        f"/api/v1/events/{event_id}/compare",
+        params={"version_id": str(version_id), "branch_id": str(experiment_branch_id)},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["event_id"] == str(event_id)
+    assert payload["version_id"] == str(version_id)
+    assert payload["baseline_branch"]["id"] == str(baseline_branch_id)
+    assert payload["experiment_branch"]["id"] == str(experiment_branch_id)
+    assert payload["baseline"]["pricing_state"]["state"] == "partially_priced"
+    assert payload["experiment"]["pricing_state"]["state"] == "unpriced"
+    assert payload["baseline"]["group_matrix"][0]["T1D"] == "buy dips"
+    assert payload["experiment"]["group_matrix"][0]["T1D"] == "forced covering"
+    assert payload["status"] == {
+        "compare_ready": True,
+        "missing_sections": [],
+        "message": None,
+    }
+
+
+@pytest.mark.asyncio
+async def test_compare_rejects_branch_from_another_event(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, version_id, baseline_branch_id = await _seed_analysis_records(
+        session_factory,
+        principal,
+        slug="cross-border-liquidity-shock",
+    )
+    other_event_id, other_version_id, other_baseline_branch_id = await _seed_analysis_records(
+        session_factory,
+        principal,
+        slug="commodity-shock-second",
+    )
+    foreign_branch_id = await _seed_experiment_branch_records(
+        session_factory,
+        event_id=other_event_id,
+        version_id=other_version_id,
+        parent_branch_id=other_baseline_branch_id,
+    )
+
+    response = await client.get(
+        f"/api/v1/events/{event_id}/compare",
+        params={"version_id": str(version_id), "branch_id": str(foreign_branch_id)},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_compare_returns_not_ready_when_experiment_results_are_missing(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, version_id, baseline_branch_id = await _seed_analysis_records(session_factory, principal)
+    experiment_branch_id = await _seed_experiment_branch_records(
+        session_factory,
+        event_id=event_id,
+        version_id=version_id,
+        parent_branch_id=baseline_branch_id,
+        include_results=False,
+    )
+
+    response = await client.get(
+        f"/api/v1/events/{event_id}/compare",
+        params={"version_id": str(version_id), "branch_id": str(experiment_branch_id)},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["baseline"]["pricing_state"]["state"] == "partially_priced"
+    assert payload["experiment"]["group_matrix"] == []
+    assert payload["experiment"]["pricing_state"] is None
+    assert payload["experiment"]["market_impacts"] == []
+    assert payload["status"]["compare_ready"] is False
+    assert set(payload["status"]["missing_sections"]) == {"group_matrix", "pricing_state", "market_impacts"}
 
 
 @pytest.mark.asyncio
