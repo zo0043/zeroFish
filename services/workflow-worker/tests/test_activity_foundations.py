@@ -606,8 +606,15 @@ async def test_projection_activities_upsert_dashboard_and_workbench_rows() -> No
                 event_id=event_record.id,
                 event_version_id=version_record.id,
                 branch_id=branch_record.id,
+                output_mode="research",
                 advice_type="defense",
                 title="Stay defensive in front-end duration",
+                thesis="Seeded projection thesis",
+                time_window="T1D",
+                trigger_conditions={},
+                exit_conditions={},
+                invalidation_conditions={},
+                major_risks=[],
                 confidence=0.79,
                 review_status="draft",
             )
@@ -1187,6 +1194,7 @@ async def test_version_and_outbox_activities_persist_rows_to_database() -> None:
 async def test_materialize_experiment_compare_pack_persists_branch_scoped_outputs_idempotently() -> None:
     from app.activities.experiments import materialize_experiment_compare_pack
     from app.infrastructure.db.models import (
+        AdviceCardRecord,
         EventRecord,
         EventVersionRecord,
         GroupReactionRecord,
@@ -1296,6 +1304,7 @@ async def test_materialize_experiment_compare_pack_persists_branch_scoped_output
             reactions = list((await session.execute(select(GroupReactionRecord))).scalars())
             pricing_rows = list((await session.execute(select(PricingStateAssessmentRecord))).scalars())
             market_impacts = list((await session.execute(select(MarketImpactRecord))).scalars())
+            advice_cards = list((await session.execute(select(AdviceCardRecord))).scalars())
 
             assert len(reactions) == 1
             assert reactions[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
@@ -1308,6 +1317,12 @@ async def test_materialize_experiment_compare_pack_persists_branch_scoped_output
             assert len(market_impacts) == 1
             assert market_impacts[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
             assert market_impacts[0].asset_key == "US2Y"
+
+            assert len(advice_cards) == 1
+            assert advice_cards[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
+            assert advice_cards[0].output_mode == "research"
+            assert advice_cards[0].title == "Review experiment branch: Dollar squeeze what-if"
+            assert advice_cards[0].review_status == "draft"
     finally:
         reset_session_factory()
         await engine.dispose()
@@ -1557,7 +1572,11 @@ async def test_materialize_experiment_compare_pack_uses_probability_to_scale_pri
                 for row in list((await session.execute(select(MarketImpactRecord))).scalars())
             }
 
+            assert pricing_rows[low_branch.id].squeeze_risk_score is not None
+            assert pricing_rows[high_branch.id].squeeze_risk_score is not None
             assert pricing_rows[low_branch.id].squeeze_risk_score < pricing_rows[high_branch.id].squeeze_risk_score
+            assert impact_rows[low_branch.id].heat_score is not None
+            assert impact_rows[high_branch.id].heat_score is not None
             assert impact_rows[low_branch.id].heat_score < impact_rows[high_branch.id].heat_score
     finally:
         reset_session_factory()

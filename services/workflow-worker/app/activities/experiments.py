@@ -11,6 +11,7 @@ from app.activities.contracts import (
     ExperimentComparePackResult,
 )
 from app.infrastructure.db.models import (
+    AdviceCardRecord,
     AuditLogRecord,
     GroupReactionRecord,
     MarketImpactRecord,
@@ -321,6 +322,20 @@ async def materialize_experiment_compare_pack(
         for row in impact_rows:
             await session.delete(row)
 
+        advice_rows = list(
+            (
+                await session.execute(
+                    select(AdviceCardRecord).where(
+                        AdviceCardRecord.event_id == resolved_event_id,
+                        AdviceCardRecord.event_version_id == resolved_version_id,
+                        AdviceCardRecord.branch_id == resolved_branch_id,
+                    )
+                )
+            ).scalars()
+        )
+        for row in advice_rows:
+            await session.delete(row)
+
         probability_intensity = _resolve_probability_intensity(branch, resolved.experiment_payload)
         group_code, group_state, stance = _resolve_group_override(resolved.experiment_payload)
         actor_modifier = _resolve_actor_modifier(resolved.experiment_payload)
@@ -369,7 +384,23 @@ async def materialize_experiment_compare_pack(
             heat_score=heat_score,
             primary_drivers=[f"experiment compare pack{modifier_text}".strip()],
         )
-        session.add_all([reaction, pricing, impact])
+        advice = AdviceCardRecord(
+            event_id=resolved_event_id,
+            event_version_id=resolved_version_id,
+            branch_id=resolved_branch_id,
+            output_mode="research",
+            advice_type="watch",
+            title=f"Review experiment branch: {resolved.experiment_payload.get('name', 'Experiment')}".strip(),
+            thesis=f"{group_code} is now {group_state} with stance {stance}{modifier_text}.",
+            time_window="T1D",
+            trigger_conditions={"experiment": resolved.experiment_payload},
+            exit_conditions={},
+            invalidation_conditions={},
+            major_risks=["Experiment-specific output requires reviewer confirmation."],
+            confidence=round(0.55 + (probability_intensity * 0.3), 2),
+            review_status="draft",
+        )
+        session.add_all([reaction, pricing, impact, advice])
         await session.commit()
 
     return ExperimentComparePackResult(
