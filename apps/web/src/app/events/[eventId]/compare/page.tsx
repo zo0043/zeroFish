@@ -1,9 +1,11 @@
 import React from "react";
 
 import UnauthorizedView from "@/app/unauthorized";
+import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { getEventExperimentCompare } from "@/server/dal/compare";
+import { approveAdviceReview, rejectAdviceReview, type AdviceReviewActionResult } from "@/server/dal/workbench";
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ");
@@ -13,6 +15,16 @@ type Props = {
   params: Promise<{ eventId: string }> | { eventId: string };
   searchParams: Promise<{ branchId?: string; versionId?: string }> | { branchId?: string; versionId?: string };
 };
+
+async function approveAdviceReviewAction(adviceId: string): Promise<AdviceReviewActionResult> {
+  "use server";
+  return approveAdviceReview({ adviceId, outputMode: "research" });
+}
+
+async function rejectAdviceReviewAction(adviceId: string, reason: string): Promise<AdviceReviewActionResult> {
+  "use server";
+  return rejectAdviceReview({ adviceId, reason });
+}
 
 export default async function EventExperimentComparePage({ params, searchParams }: Props) {
   const { eventId } = await Promise.resolve(params);
@@ -134,6 +146,28 @@ export default async function EventExperimentComparePage({ params, searchParams 
             <div>{compare.experiment.marketImpacts.map((item) => <p key={`experiment-${item.assetKey}-${item.horizon}`}>{item.assetKey}</p>)}</div>
           </article>
         </section>
+
+        {compare.experiment.advice.length > 0 ? (
+          <section className="event-detail__panel">
+            <p className="eyebrow">Experiment advice</p>
+            <div className="event-create__form">
+              {compare.experiment.advice.map((advice) => (
+                <article key={advice.id} className="event-card">
+                  <p className="eyebrow">{formatLabel(advice.outputMode)}</p>
+                  <h2>{advice.title}</h2>
+                  <AdviceApprovalPanelClient
+                    adviceId={advice.id}
+                    reviewStatus={advice.reviewStatus}
+                    reviewedBy={advice.reviewedBy}
+                    reviewedAt={advice.reviewedAt}
+                    approveAction={approveAdviceReviewAction.bind(null, advice.id)}
+                    rejectAction={rejectAdviceReviewAction.bind(null, advice.id)}
+                  />
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
       </section>
     </main>
   );
