@@ -85,6 +85,23 @@ class ExperimentBranchResult(ActivityModel):
     branch_kind: str
 
 
+class ExperimentComparePackInput(ActivityModel):
+    event_id: str
+    branch_id: str
+    base_version_id: str
+    experiment_payload: dict[str, object] = Field(default_factory=dict)
+    triggered_by: str
+
+
+class ExperimentComparePackResult(ActivityModel):
+    event_id: str
+    branch_id: str
+    base_version_id: str
+    group_reaction_count: int = Field(ge=0)
+    market_impact_count: int = Field(ge=0)
+    pricing_state_written: bool = False
+
+
 class VersionPersistInput(ActivityModel):
     event_id: str
     based_on_version_id: str | None = None

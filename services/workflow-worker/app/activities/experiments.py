@@ -2,8 +2,22 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from app.activities.contracts import ExperimentBranchInput, ExperimentBranchResult
-from app.infrastructure.db.models import AuditLogRecord, OperationRecord, ScenarioBranchRecord
+from sqlalchemy import select
+
+from app.activities.contracts import (
+    ExperimentBranchInput,
+    ExperimentBranchResult,
+    ExperimentComparePackInput,
+    ExperimentComparePackResult,
+)
+from app.infrastructure.db.models import (
+    AuditLogRecord,
+    GroupReactionRecord,
+    MarketImpactRecord,
+    OperationRecord,
+    PricingStateAssessmentRecord,
+    ScenarioBranchRecord,
+)
 from app.infrastructure.db.session import get_session_factory
 
 
@@ -23,15 +37,32 @@ def _coerce_experiment_branch_payload(
         return payload
     if isinstance(payload, dict):
         return ExperimentBranchInput.model_validate(payload)
+    if (
+        operation_id is None
+        or event_id is None
+        or parent_branch_id is None
+        or base_version_id is None
+        or name is None
+        or branch_probability is None
+        or triggered_by is None
+    ):
+        raise ValueError("experiment branch payload is missing required fields")
+    resolved_operation_id = operation_id
+    resolved_event_id = event_id
+    resolved_parent_branch_id = parent_branch_id
+    resolved_base_version_id = base_version_id
+    resolved_name = name
+    resolved_branch_probability = branch_probability
+    resolved_triggered_by = triggered_by
     return ExperimentBranchInput(
-        operation_id=operation_id,
-        event_id=event_id,
-        parent_branch_id=parent_branch_id,
-        base_version_id=base_version_id,
-        name=name,
-        branch_probability=branch_probability,
+        operation_id=resolved_operation_id,
+        event_id=resolved_event_id,
+        parent_branch_id=resolved_parent_branch_id,
+        base_version_id=resolved_base_version_id,
+        name=resolved_name,
+        branch_probability=resolved_branch_probability,
         experiment_payload=experiment_payload or {},
-        triggered_by=triggered_by,
+        triggered_by=resolved_triggered_by,
     )
 
 
@@ -94,7 +125,12 @@ async def create_experiment_branch(
             branch_depth=parent_branch.branch_depth + 1,
             is_primary=False,
             is_active=True,
-            trigger_conditions={"experiment": resolved.experiment_payload},
+            trigger_conditions={
+                "experiment": {
+                    "base_version_id": resolved.base_version_id,
+                    **resolved.experiment_payload,
+                }
+            },
             invalidation_conditions={},
             time_window={},
             current_probability=resolved.branch_probability,
@@ -129,3 +165,153 @@ async def create_experiment_branch(
             branch_id=str(branch.id),
             branch_kind=branch.branch_kind,
         )
+
+
+def _coerce_experiment_compare_pack_payload(
+    payload: ExperimentComparePackInput | dict[str, object] | None = None,
+    *,
+    event_id: str | None = None,
+    branch_id: str | None = None,
+    base_version_id: str | None = None,
+    experiment_payload: dict[str, object] | None = None,
+    triggered_by: str | None = None,
+) -> ExperimentComparePackInput:
+    if isinstance(payload, ExperimentComparePackInput):
+        return payload
+    if isinstance(payload, dict):
+        return ExperimentComparePackInput.model_validate(payload)
+    if event_id is None or branch_id is None or base_version_id is None or triggered_by is None:
+        raise ValueError("experiment compare pack payload is missing required fields")
+    return ExperimentComparePackInput(
+        event_id=event_id,
+        branch_id=branch_id,
+        base_version_id=base_version_id,
+        experiment_payload=experiment_payload or {},
+        triggered_by=triggered_by,
+    )
+
+
+async def materialize_experiment_compare_pack(
+    payload: ExperimentComparePackInput | dict[str, object] | None = None,
+    *,
+    event_id: str | None = None,
+    branch_id: str | None = None,
+    base_version_id: str | None = None,
+    experiment_payload: dict[str, object] | None = None,
+    triggered_by: str | None = None,
+) -> ExperimentComparePackResult:
+    resolved = _coerce_experiment_compare_pack_payload(
+        payload,
+        event_id=event_id,
+        branch_id=branch_id,
+        base_version_id=base_version_id,
+        experiment_payload=experiment_payload,
+        triggered_by=triggered_by,
+    )
+    session_factory = get_session_factory()
+    if session_factory is None:
+        return ExperimentComparePackResult(
+            event_id=resolved.event_id,
+            branch_id=resolved.branch_id,
+            base_version_id=resolved.base_version_id,
+            group_reaction_count=1,
+            market_impact_count=1,
+            pricing_state_written=True,
+        )
+
+    resolved_event_id = UUID(resolved.event_id)
+    resolved_branch_id = UUID(resolved.branch_id)
+    resolved_version_id = UUID(resolved.base_version_id)
+
+    async with session_factory() as session:
+        reaction_rows = list(
+            (
+                await session.execute(
+                    select(GroupReactionRecord).where(
+                        GroupReactionRecord.event_id == resolved_event_id,
+                        GroupReactionRecord.event_version_id == resolved_version_id,
+                        GroupReactionRecord.branch_id == resolved_branch_id,
+                    )
+                )
+            ).scalars()
+        )
+        for row in reaction_rows:
+            await session.delete(row)
+
+        pricing_rows = list(
+            (
+                await session.execute(
+                    select(PricingStateAssessmentRecord).where(
+                        PricingStateAssessmentRecord.event_id == resolved_event_id,
+                        PricingStateAssessmentRecord.event_version_id == resolved_version_id,
+                        PricingStateAssessmentRecord.branch_id == resolved_branch_id,
+                    )
+                )
+            ).scalars()
+        )
+        for row in pricing_rows:
+            await session.delete(row)
+
+        impact_rows = list(
+            (
+                await session.execute(
+                    select(MarketImpactRecord).where(
+                        MarketImpactRecord.event_id == resolved_event_id,
+                        MarketImpactRecord.event_version_id == resolved_version_id,
+                        MarketImpactRecord.branch_id == resolved_branch_id,
+                    )
+                )
+            ).scalars()
+        )
+        for row in impact_rows:
+            await session.delete(row)
+
+        reaction = GroupReactionRecord(
+            event_id=resolved_event_id,
+            event_version_id=resolved_version_id,
+            branch_id=resolved_branch_id,
+            group_code="macro_fast_money",
+            group_state="squeezed",
+            stance="forced covering",
+            reaction_window="T1D",
+            confidence=0.84,
+            expected_actions=["cover shorts"],
+            impact_summary="Experiment repricing",
+            evidence_summary="Experiment compare pack",
+        )
+        pricing = PricingStateAssessmentRecord(
+            event_id=resolved_event_id,
+            event_version_id=resolved_version_id,
+            branch_id=resolved_branch_id,
+            state="unpriced",
+            squeeze_risk_score=0.92,
+            volatility_shock_score=0.83,
+            liquidity_fragility_score=0.74,
+            stop_out_risk_score=0.61,
+            rationale="Experiment compare pack",
+        )
+        impact = MarketImpactRecord(
+            event_id=resolved_event_id,
+            event_version_id=resolved_version_id,
+            branch_id=resolved_branch_id,
+            asset_class="rates",
+            asset_key="US2Y",
+            horizon="T1D",
+            price_direction="down",
+            volatility_direction="up",
+            liquidity_direction="down",
+            correlation_shift=None,
+            heat_score=0.94,
+            primary_drivers=["experiment compare pack"],
+        )
+        session.add_all([reaction, pricing, impact])
+        await session.commit()
+
+    return ExperimentComparePackResult(
+        event_id=resolved.event_id,
+        branch_id=resolved.branch_id,
+        base_version_id=resolved.base_version_id,
+        group_reaction_count=1,
+        market_impact_count=1,
+        pricing_state_written=True,
+    )

@@ -950,7 +950,10 @@ async def test_experiment_branch_activity_persists_branch_updates_operation_and_
             assert experiment_branch.branch_depth == 1
             assert experiment_branch.current_probability == 0.35
             assert experiment_branch.trigger_conditions == {
-                "experiment": {"actor_overrides": [{"actor": "fed", "stance": "dovish"}]}
+                "experiment": {
+                    "base_version_id": "00000000-0000-0000-0000-000000000444",
+                    "actor_overrides": [{"actor": "fed", "stance": "dovish"}],
+                }
             }
             assert operation is not None
             assert operation.target_id == result.branch_id
@@ -1175,6 +1178,136 @@ async def test_version_and_outbox_activities_persist_rows_to_database() -> None:
             assert outbox_branch.event_type == "branch.updated"
             assert outbox_progress.event_type == "operation.progress"
             assert outbox_completed.aggregate_id == "00000000-0000-0000-0000-000000000444"
+    finally:
+        reset_session_factory()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_materialize_experiment_compare_pack_persists_branch_scoped_outputs_idempotently() -> None:
+    from app.activities.experiments import materialize_experiment_compare_pack
+    from app.infrastructure.db.models import (
+        EventRecord,
+        EventVersionRecord,
+        GroupReactionRecord,
+        MarketImpactRecord,
+        PricingStateAssessmentRecord,
+        ScenarioBranchRecord,
+    )
+    from app.infrastructure.db.session import configure_session_factory, reset_session_factory
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_foreign_keys(dbapi_connection, _record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    engine = engine.execution_options(
+        schema_translate_map={
+            "audit": None,
+            "event_core": None,
+            "scenario": None,
+            "evidence": None,
+            "analysis": None,
+            "advice": None,
+            "read_models": None,
+        }
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(EventRecord.metadata.create_all)
+
+    session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    configure_session_factory(session_factory)
+
+    try:
+        async with session_factory() as session:
+            event_record = EventRecord(
+                id=UUID("00000000-0000-0000-0000-000000000111"),
+                workspace_id=UUID("00000000-0000-0000-0000-000000000222"),
+                title="Experiment compare pack",
+                status="active",
+                uncertainty_level="high",
+                latest_version_id=UUID("00000000-0000-0000-0000-000000000444"),
+                current_primary_branch_id=UUID("00000000-0000-0000-0000-000000000333"),
+            )
+            version = EventVersionRecord(
+                id=UUID("00000000-0000-0000-0000-000000000444"),
+                event_id=event_record.id,
+                version_no=1,
+                source_type="system",
+                based_on_version_id=None,
+                summary="Base version",
+                change_summary="Initial version",
+                created_by="seed",
+            )
+            baseline_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000333"),
+                event_id=event_record.id,
+                parent_branch_id=None,
+                branch_kind="base",
+                name="Base scenario",
+                description="Primary branch",
+                branch_depth=0,
+                is_primary=True,
+                is_active=True,
+                trigger_conditions={},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=1.0,
+                current_confidence=0.8,
+            )
+            experiment_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000666"),
+                event_id=event_record.id,
+                parent_branch_id=baseline_branch.id,
+                branch_kind="secondary_shock",
+                name="Dollar squeeze what-if",
+                description="Experiment branch",
+                branch_depth=1,
+                is_primary=False,
+                is_active=True,
+                trigger_conditions={"experiment": {"base_version_id": str(version.id)}},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=0.35,
+                current_confidence=0.5,
+            )
+            session.add_all([event_record, version, baseline_branch, experiment_branch])
+            await session.commit()
+
+        await materialize_experiment_compare_pack(
+            event_id="00000000-0000-0000-0000-000000000111",
+            branch_id="00000000-0000-0000-0000-000000000666",
+            base_version_id="00000000-0000-0000-0000-000000000444",
+            experiment_payload={"name": "Dollar squeeze what-if"},
+            triggered_by="analyst-1",
+        )
+        await materialize_experiment_compare_pack(
+            event_id="00000000-0000-0000-0000-000000000111",
+            branch_id="00000000-0000-0000-0000-000000000666",
+            base_version_id="00000000-0000-0000-0000-000000000444",
+            experiment_payload={"name": "Dollar squeeze what-if"},
+            triggered_by="analyst-1",
+        )
+
+        async with session_factory() as session:
+            reactions = list((await session.execute(select(GroupReactionRecord))).scalars())
+            pricing_rows = list((await session.execute(select(PricingStateAssessmentRecord))).scalars())
+            market_impacts = list((await session.execute(select(MarketImpactRecord))).scalars())
+
+            assert len(reactions) == 1
+            assert reactions[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
+            assert reactions[0].stance == "forced covering"
+
+            assert len(pricing_rows) == 1
+            assert pricing_rows[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
+            assert pricing_rows[0].state == "unpriced"
+
+            assert len(market_impacts) == 1
+            assert market_impacts[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
+            assert market_impacts[0].asset_key == "US2Y"
     finally:
         reset_session_factory()
         await engine.dispose()
