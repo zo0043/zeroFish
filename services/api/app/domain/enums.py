@@ -144,7 +144,7 @@ class PricingStateHint(str, Enum):
 class OutboxEventType(str, Enum):
     EVENT_CREATED = "event.created"
     EVENT_VERSION_CREATED = "event.version.created"
-    EVENT_STATE_CHANGED = "event.state.changed"
+    EVENT_STATE_CHANGED = "event.status.changed"
     BRANCH_UPDATED = "branch.updated"
     GROUP_REACTION_CREATED = "group.reaction.created"
     PRICING_ASSESSMENT_CREATED = "pricing.assessment.created"

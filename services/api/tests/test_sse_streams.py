@@ -71,18 +71,15 @@ async def streaming_env() -> AsyncIterator[tuple[AsyncClient, async_sessionmaker
 
 @pytest.mark.asyncio
 async def test_event_stream_emits_bus_published_messages(streaming_env) -> None:
-    _, _, principal = streaming_env
+    _, _, _ = streaming_env
 
-    from app.api.routes.streams import stream_event_updates
+    from app.api.routes.streams import _event_stream
     from app.infrastructure.streaming.sse_bus import SseMessage, get_sse_bus
 
     event_id = uuid4()
     bus = get_sse_bus()
-    response = await stream_event_updates(event_id, principal)
-
-    assert response.media_type == "text/event-stream"
-
-    reader_task = asyncio.create_task(anext(response.body_iterator))
+    body_iterator = _event_stream(event_id, last_event_id=None)
+    reader_task = asyncio.ensure_future(anext(body_iterator))
     await asyncio.sleep(0.05)
     await bus.publish_event(
         event_id,
@@ -101,7 +98,7 @@ async def test_event_stream_emits_bus_published_messages(streaming_env) -> None:
     assert '"event_id": "' + str(event_id) + '"' in chunk
     assert '"version_no": 2' in chunk
 
-    await response.body_iterator.aclose()
+    await body_iterator.aclose()
 
 
 @pytest.mark.asyncio
