@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
+from app.api.authorization import require_event_access
 from app.api.dependencies import DbSessionDep, IdempotencyKeyDep, PrincipalDep
 from app.application.core_records import (
     create_experiment as create_experiment_record,
@@ -43,6 +44,7 @@ async def get_event_workbench(
     branch_id: UUID | None = Query(default=None),
     horizon: Horizon | None = Query(default=None),
 ) -> EventWorkbenchResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await get_event_workbench_record(session, principal, event_id, version_id, branch_id, horizon)
 
 
@@ -60,6 +62,7 @@ async def list_group_reactions(
     branch_id: UUID | None = Query(default=None),
     reaction_window: Horizon | None = Query(default=None),
 ) -> GroupReactionListResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await list_group_reactions_record(
         session,
         principal,
@@ -83,6 +86,7 @@ async def get_pricing_state(
     version_id: UUID | None = Query(default=None),
     branch_id: UUID | None = Query(default=None),
 ) -> PricingStateResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await get_pricing_state_record(session, principal, event_id, version_id, branch_id)
 
 
@@ -101,6 +105,7 @@ async def list_market_impacts(
     horizon: Horizon | None = Query(default=None),
     asset_class: str | None = Query(default=None),
 ) -> MarketImpactListResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await list_market_impacts_record(
         session,
         principal,
@@ -126,6 +131,7 @@ async def list_advice(
     output_mode: OutputMode | None = Query(default=None),
     review_status: ReviewStatus | None = Query(default=None),
 ) -> AdviceListResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await list_advice_record(session, principal, event_id, version_id, output_mode, review_status)
 
 
@@ -143,4 +149,5 @@ async def create_experiment(
     principal: PrincipalDep,
     idempotency_key: IdempotencyKeyDep,
 ) -> AcceptedOperationResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_branch")
     return await create_experiment_record(session, principal, event_id, request, idempotency_key)

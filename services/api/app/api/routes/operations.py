@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, status
 
+from app.api.authorization import require_operation_access
 from app.api.dependencies import DbSessionDep, PrincipalDep
 from app.application.core_records import cancel_operation as cancel_operation_record
 from app.application.core_records import get_operation_response
@@ -22,6 +23,7 @@ async def get_operation(
     session: DbSessionDep,
     principal: PrincipalDep,
 ) -> OperationResponse:
+    await require_operation_access(session, principal=principal, operation_id=operation_id, permission="view_event")
     return await get_operation_response(session, principal, operation_id)
 
 
@@ -36,4 +38,5 @@ async def cancel_operation(
     session: DbSessionDep,
     principal: PrincipalDep,
 ) -> AcceptedOperationResponse:
+    await require_operation_access(session, principal=principal, operation_id=operation_id, permission="modify_event")
     return await cancel_operation_record(session, principal, operation_id)

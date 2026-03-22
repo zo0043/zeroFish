@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
+from app.api.authorization import require_event_access
 from app.api.dependencies import DbSessionDep, PrincipalDep
 from app.application.core_records import (
     create_branch as create_branch_record,
@@ -32,6 +33,7 @@ async def list_branches(
     principal: PrincipalDep,
     version_id: UUID | None = Query(default=None),
 ) -> BranchListResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     _ = version_id
     return await list_branches_record(session, principal, event_id)
 
@@ -48,6 +50,7 @@ async def create_branch(
     request: CreateBranchRequest,
     principal: PrincipalDep,
 ) -> AcceptedOperationResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_branch")
     return await create_branch_record(session, principal, event_id, request)
 
 
@@ -63,4 +66,5 @@ async def update_branch(
     request: UpdateBranchRequest,
     principal: PrincipalDep,
 ) -> ScenarioBranch:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="modify_branch")
     return await update_branch_record(session, principal, event_id, branch_id, request)
