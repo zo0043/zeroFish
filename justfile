@@ -46,8 +46,11 @@ test-web:
 typecheck-web:
     corepack pnpm --dir apps/web typecheck
 
+install-web-browsers:
+    corepack pnpm web:e2e:install
+
 test-e2e:
-    corepack pnpm --dir apps/web exec playwright test e2e/events-workbench.spec.ts e2e/advice-approval.spec.ts e2e/audit-and-operation.spec.ts
+    corepack pnpm web:e2e
 
 staging-up:
     docker compose -f infra/docker/docker-compose.yml up -d

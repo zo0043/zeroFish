@@ -24,6 +24,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Enable Corepack
+        run: corepack enable
+
       - name: Install just
         uses: taiki-e/install-action@just
 
@@ -37,7 +40,7 @@ jobs:
         run: just bootstrap
 
       - name: Install Playwright browsers
-        run: corepack pnpm --dir apps/web exec playwright install --with-deps chromium
+        run: corepack pnpm web:e2e:install
 
       - name: Lint API
         run: just lint-api
