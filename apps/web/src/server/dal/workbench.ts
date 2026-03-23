@@ -8,17 +8,7 @@ import {
 type EventWorkbenchResponse = {
   event_id: string;
   version_id: string;
-  branch_tree: {
-    id: string;
-    name: string;
-    branch_kind: string;
-    branch_depth: number;
-    is_primary: boolean;
-    is_active: boolean;
-    probability: number | null;
-    confidence: number | null;
-    children: Array<unknown>;
-  };
+  branch_tree: WorkbenchBranchTreePayload;
   group_matrix: Array<{
     group_code: string;
     group_state: string | null;
@@ -64,20 +54,42 @@ type AdviceReviewResponse = {
   reviewed_at?: string | null;
 };
 
+type WorkbenchBranchTreePayload = {
+  id: string;
+  name: string;
+  branch_kind: string;
+  branch_depth: number;
+  is_primary: boolean;
+  is_active: boolean;
+  probability: number | null;
+  confidence: number | null;
+  compare_context?: {
+    branch_id: string;
+    version_id: string;
+  } | null;
+  children: WorkbenchBranchTreePayload[];
+};
+
+export type WorkbenchBranchTreeViewModel = {
+  id: string;
+  name: string;
+  branchKind: string;
+  branchDepth: number;
+  isPrimary: boolean;
+  isActive: boolean;
+  probability: number | null;
+  confidence: number | null;
+  compareContext: {
+    branchId: string;
+    versionId: string;
+  } | null;
+  children: WorkbenchBranchTreeViewModel[];
+};
+
 export type EventWorkbenchViewModel = {
   eventId: string;
   versionId: string;
-  branchTree: {
-    id: string;
-    name: string;
-    branchKind: string;
-    branchDepth: number;
-    isPrimary: boolean;
-    isActive: boolean;
-    probability: number | null;
-    confidence: number | null;
-    children: Array<unknown>;
-  };
+  branchTree: WorkbenchBranchTreeViewModel;
   groupMatrix: Array<{
     groupCode: string;
     groupState: string | null;
@@ -212,20 +224,28 @@ function normalizeWorkbench(
   payload: EventWorkbenchResponse,
   adviceReviewDetails: Map<string, { outputMode: string | null; reviewedBy: string | null; reviewedAt: string | null }>,
 ): EventWorkbenchViewModel {
+  const normalizeBranchTree = (branch: WorkbenchBranchTreePayload): WorkbenchBranchTreeViewModel => ({
+    id: branch.id,
+    name: branch.name,
+    branchKind: branch.branch_kind,
+    branchDepth: branch.branch_depth,
+    isPrimary: branch.is_primary,
+    isActive: branch.is_active,
+    probability: branch.probability,
+    confidence: branch.confidence,
+    compareContext: branch.compare_context
+      ? {
+          branchId: branch.compare_context.branch_id,
+          versionId: branch.compare_context.version_id,
+        }
+      : null,
+    children: branch.children.map(normalizeBranchTree),
+  });
+
   return {
     eventId: payload.event_id,
     versionId: payload.version_id,
-    branchTree: {
-      id: payload.branch_tree.id,
-      name: payload.branch_tree.name,
-      branchKind: payload.branch_tree.branch_kind,
-      branchDepth: payload.branch_tree.branch_depth,
-      isPrimary: payload.branch_tree.is_primary,
-      isActive: payload.branch_tree.is_active,
-      probability: payload.branch_tree.probability,
-      confidence: payload.branch_tree.confidence,
-      children: payload.branch_tree.children,
-    },
+    branchTree: normalizeBranchTree(payload.branch_tree),
     groupMatrix: payload.group_matrix.map((row) => ({
       groupCode: row.group_code,
       groupState: row.group_state,

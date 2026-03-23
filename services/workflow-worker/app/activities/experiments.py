@@ -11,6 +11,7 @@ from app.activities.contracts import (
     ExperimentComparePackResult,
 )
 from app.infrastructure.db.models import (
+    AdviceCardRecord,
     AuditLogRecord,
     GroupReactionRecord,
     MarketImpactRecord,
@@ -19,6 +20,57 @@ from app.infrastructure.db.models import (
     ScenarioBranchRecord,
 )
 from app.infrastructure.db.session import get_session_factory
+
+
+def _as_override_list(payload: dict[str, object], key: str) -> list[dict[str, object]]:
+    value = payload.get(key)
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict)]
+
+
+def _resolve_probability_intensity(branch: ScenarioBranchRecord, payload: dict[str, object]) -> float:
+    overrides = _as_override_list(payload, "branch_probability_overrides")
+    for override in overrides:
+        probability = override.get("probability")
+        if isinstance(probability, (int, float)):
+            return max(0.0, min(1.0, float(probability)))
+    if branch.current_probability is None:
+        return 0.35
+    return max(0.0, min(1.0, float(branch.current_probability)))
+
+
+def _resolve_group_override(payload: dict[str, object]) -> tuple[str, str, str]:
+    overrides = _as_override_list(payload, "group_state_overrides")
+    if overrides:
+        override = overrides[0]
+        group_code = str(override.get("group_code") or "macro_fast_money")
+        group_state = str(override.get("group_state") or "squeezed")
+        stance = str(override.get("stance") or "forced covering")
+        return group_code, group_state, stance
+    return "macro_fast_money", "squeezed", "forced covering"
+
+
+def _resolve_actor_modifier(payload: dict[str, object]) -> str | None:
+    overrides = _as_override_list(payload, "actor_overrides")
+    if not overrides:
+        return None
+    override = overrides[0]
+    actor = override.get("actor")
+    stance = override.get("stance")
+    if actor and stance:
+        return f"{actor} {stance}"
+    if actor:
+        return str(actor)
+    if stance:
+        return str(stance)
+    return None
+
+
+def _resolve_pricing_state(probability: float) -> str:
+    if probability >= 0.3:
+        return "unpriced"
+    return "partially_priced"
 
 
 def _coerce_experiment_branch_payload(
@@ -224,6 +276,10 @@ async def materialize_experiment_compare_pack(
     resolved_version_id = UUID(resolved.base_version_id)
 
     async with session_factory() as session:
+        branch = await session.get(ScenarioBranchRecord, resolved_branch_id)
+        if branch is None or branch.event_id != resolved_event_id:
+            raise ValueError(f"branch {resolved.branch_id} not found")
+
         reaction_rows = list(
             (
                 await session.execute(
@@ -266,29 +322,53 @@ async def materialize_experiment_compare_pack(
         for row in impact_rows:
             await session.delete(row)
 
+        advice_rows = list(
+            (
+                await session.execute(
+                    select(AdviceCardRecord).where(
+                        AdviceCardRecord.event_id == resolved_event_id,
+                        AdviceCardRecord.event_version_id == resolved_version_id,
+                        AdviceCardRecord.branch_id == resolved_branch_id,
+                    )
+                )
+            ).scalars()
+        )
+        for row in advice_rows:
+            await session.delete(row)
+
+        probability_intensity = _resolve_probability_intensity(branch, resolved.experiment_payload)
+        group_code, group_state, stance = _resolve_group_override(resolved.experiment_payload)
+        actor_modifier = _resolve_actor_modifier(resolved.experiment_payload)
+        squeeze_risk_score = round(0.45 + (probability_intensity * 0.6), 2)
+        volatility_shock_score = round(0.4 + (probability_intensity * 0.5), 2)
+        liquidity_fragility_score = round(0.3 + (probability_intensity * 0.55), 2)
+        stop_out_risk_score = round(0.25 + (probability_intensity * 0.45), 2)
+        heat_score = round(0.4 + (probability_intensity * 0.68), 2)
+        modifier_text = f" after {actor_modifier} override" if actor_modifier else ""
+
         reaction = GroupReactionRecord(
             event_id=resolved_event_id,
             event_version_id=resolved_version_id,
             branch_id=resolved_branch_id,
-            group_code="macro_fast_money",
-            group_state="squeezed",
-            stance="forced covering",
+            group_code=group_code,
+            group_state=group_state,
+            stance=stance,
             reaction_window="T1D",
             confidence=0.84,
             expected_actions=["cover shorts"],
-            impact_summary="Experiment repricing",
-            evidence_summary="Experiment compare pack",
+            impact_summary=f"Experiment repricing{modifier_text}",
+            evidence_summary=f"Experiment compare pack{modifier_text}",
         )
         pricing = PricingStateAssessmentRecord(
             event_id=resolved_event_id,
             event_version_id=resolved_version_id,
             branch_id=resolved_branch_id,
-            state="unpriced",
-            squeeze_risk_score=0.92,
-            volatility_shock_score=0.83,
-            liquidity_fragility_score=0.74,
-            stop_out_risk_score=0.61,
-            rationale="Experiment compare pack",
+            state=_resolve_pricing_state(probability_intensity),
+            squeeze_risk_score=squeeze_risk_score,
+            volatility_shock_score=volatility_shock_score,
+            liquidity_fragility_score=liquidity_fragility_score,
+            stop_out_risk_score=stop_out_risk_score,
+            rationale=f"Experiment compare pack{modifier_text}",
         )
         impact = MarketImpactRecord(
             event_id=resolved_event_id,
@@ -301,10 +381,26 @@ async def materialize_experiment_compare_pack(
             volatility_direction="up",
             liquidity_direction="down",
             correlation_shift=None,
-            heat_score=0.94,
-            primary_drivers=["experiment compare pack"],
+            heat_score=heat_score,
+            primary_drivers=[f"experiment compare pack{modifier_text}".strip()],
         )
-        session.add_all([reaction, pricing, impact])
+        advice = AdviceCardRecord(
+            event_id=resolved_event_id,
+            event_version_id=resolved_version_id,
+            branch_id=resolved_branch_id,
+            output_mode="research",
+            advice_type="watch",
+            title=f"Review experiment branch: {resolved.experiment_payload.get('name', 'Experiment')}".strip(),
+            thesis=f"{group_code} is now {group_state} with stance {stance}{modifier_text}.",
+            time_window="T1D",
+            trigger_conditions={"experiment": resolved.experiment_payload},
+            exit_conditions={},
+            invalidation_conditions={},
+            major_risks=["Experiment-specific output requires reviewer confirmation."],
+            confidence=round(0.55 + (probability_intensity * 0.3), 2),
+            review_status="draft",
+        )
+        session.add_all([reaction, pricing, impact, advice])
         await session.commit()
 
     return ExperimentComparePackResult(

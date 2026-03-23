@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerSession } from "@/server/auth/__init__";
 
@@ -12,8 +12,14 @@ const session: ServerSession = {
   bearerToken: null,
 };
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("getEventWorkbench", () => {
   it("normalizes workbench data for the event workbench page", async () => {
+    vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
+
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce({
@@ -30,7 +36,23 @@ describe("getEventWorkbench", () => {
             is_active: true,
             probability: 0.82,
             confidence: 0.68,
-            children: [],
+            children: [
+              {
+                id: "55555555-5555-5555-5555-555555555555",
+                name: "Dollar squeeze what-if",
+                branch_kind: "secondary_shock",
+                branch_depth: 1,
+                is_primary: false,
+                is_active: true,
+                probability: 0.35,
+                confidence: 0.57,
+                compare_context: {
+                  branch_id: "55555555-5555-5555-5555-555555555555",
+                  version_id: "22222222-2222-2222-2222-222222222222",
+                },
+                children: [],
+              },
+            ],
           },
           group_matrix: [
             {
@@ -105,17 +127,34 @@ describe("getEventWorkbench", () => {
       workbench: {
         eventId: "11111111-1111-1111-1111-111111111111",
         versionId: "22222222-2222-2222-2222-222222222222",
-        branchTree: {
-          id: "33333333-3333-3333-3333-333333333333",
-          name: "Base case",
-          branchKind: "base",
-          branchDepth: 0,
-          isPrimary: true,
-          isActive: true,
-          probability: 0.82,
-          confidence: 0.68,
-          children: [],
-        },
+          branchTree: {
+            id: "33333333-3333-3333-3333-333333333333",
+            name: "Base case",
+            branchKind: "base",
+            branchDepth: 0,
+            isPrimary: true,
+            isActive: true,
+            probability: 0.82,
+            confidence: 0.68,
+            compareContext: null,
+            children: [
+              {
+                id: "55555555-5555-5555-5555-555555555555",
+                name: "Dollar squeeze what-if",
+                branchKind: "secondary_shock",
+                branchDepth: 1,
+                isPrimary: false,
+                isActive: true,
+                probability: 0.35,
+                confidence: 0.57,
+                compareContext: {
+                  branchId: "55555555-5555-5555-5555-555555555555",
+                  versionId: "22222222-2222-2222-2222-222222222222",
+                },
+                children: [],
+              },
+            ],
+          },
         groupMatrix: [
           {
             groupCode: "macro_fast_money",
@@ -207,6 +246,8 @@ describe("getEventWorkbench", () => {
   });
 
   it("posts an approval decision for reviewer-capable users", async () => {
+    vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
+
     const fetchImpl = vi.fn().mockResolvedValue({
       ok: true,
       json: vi.fn().mockResolvedValue({
@@ -267,6 +308,8 @@ describe("getEventWorkbench", () => {
   });
 
   it("sends an idempotency key with the reject request", async () => {
+    vi.stubEnv("AUTH_SESSION_SECRET", "test-session-secret");
+
     const fetchImpl = vi.fn().mockResolvedValue({
       ok: true,
       json: vi.fn().mockResolvedValue({

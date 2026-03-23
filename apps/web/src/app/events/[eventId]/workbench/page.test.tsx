@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import EventWorkbenchPage from "./page";
 import { resolveServerSession } from "@/server/auth/__init__";
+import { createExperiment } from "@/server/dal/create-experiment";
 import { getEventWorkbench } from "@/server/dal/workbench";
 
 vi.mock("@/server/auth/__init__", () => ({
@@ -13,12 +14,18 @@ vi.mock("@/server/dal/workbench", () => ({
   getEventWorkbench: vi.fn(),
 }));
 
+vi.mock("@/server/dal/create-experiment", () => ({
+  createExperiment: vi.fn(),
+}));
+
 const getEventWorkbenchMock = vi.mocked(getEventWorkbench);
+const createExperimentMock = vi.mocked(createExperiment);
 const resolveServerSessionMock = vi.mocked(resolveServerSession);
 
 describe("EventWorkbenchPage", () => {
   beforeEach(() => {
     getEventWorkbenchMock.mockReset();
+    createExperimentMock.mockReset();
     resolveServerSessionMock.mockReset();
     resolveServerSessionMock.mockResolvedValue({
       userId: "reviewer@example.com",
@@ -43,7 +50,24 @@ describe("EventWorkbenchPage", () => {
           isActive: true,
           probability: 0.82,
           confidence: 0.68,
-          children: [],
+          compareContext: null,
+          children: [
+            {
+              id: "55555555-5555-5555-5555-555555555555",
+              name: "Dollar squeeze what-if",
+              branchKind: "secondary_shock",
+              branchDepth: 1,
+              isPrimary: false,
+              isActive: true,
+              probability: 0.35,
+              confidence: 0.57,
+              compareContext: {
+                branchId: "55555555-5555-5555-5555-555555555555",
+                versionId: "22222222-2222-2222-2222-222222222222",
+              },
+              children: [],
+            },
+          ],
         },
         groupMatrix: [
           {
@@ -99,6 +123,9 @@ describe("EventWorkbenchPage", () => {
     expect(markup).toContain("Approve");
     expect(markup).toContain("Reject");
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/audit"');
+    expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/compare?branchId=55555555-5555-5555-5555-555555555555&amp;versionId=22222222-2222-2222-2222-222222222222"');
+    expect(markup).toContain("Compare Dollar squeeze what-if");
+    expect(markup).toContain("Run experiment");
   });
 
   it("hides approval controls when the current session cannot review advice", async () => {
@@ -123,6 +150,7 @@ describe("EventWorkbenchPage", () => {
           isActive: true,
           probability: 0.82,
           confidence: 0.68,
+          compareContext: null,
           children: [],
         },
         groupMatrix: [],
@@ -153,6 +181,7 @@ describe("EventWorkbenchPage", () => {
     expect(markup).not.toContain("Approve");
     expect(markup).not.toContain("Reject");
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/audit"');
+    expect(markup).not.toContain("Run experiment");
   });
 
   it("renders a recoverable error state when the workbench cannot be loaded", async () => {

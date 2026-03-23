@@ -147,11 +147,12 @@ async def list_advice(
     session: DbSessionDep,
     principal: PrincipalDep,
     version_id: UUID | None = Query(default=None),
+    branch_id: UUID | None = Query(default=None),
     output_mode: OutputMode | None = Query(default=None),
     review_status: ReviewStatus | None = Query(default=None),
 ) -> AdviceListResponse:
     await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
-    return await list_advice_record(session, principal, event_id, version_id, output_mode, review_status)
+    return await list_advice_record(session, principal, event_id, version_id, branch_id, output_mode, review_status)
 
 
 @router.post(

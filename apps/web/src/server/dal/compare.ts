@@ -18,11 +18,13 @@ type ComparePayload = {
     group_matrix: Array<{ group_code: string; group_state: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricing_state: { state: string; squeeze_risk_score?: number | null; liquidity_fragility_score?: number | null } | null;
     market_impacts: Array<{ asset_key: string; horizon: string; heat_score: number | null; price_direction: string }>;
+    advice: Array<{ id: string; title: string; output_mode: string; review_status: string; reviewed_by?: string | null; reviewed_at?: string | null }>;
   };
   experiment: {
     group_matrix: Array<{ group_code: string; group_state: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricing_state: { state: string; squeeze_risk_score?: number | null; liquidity_fragility_score?: number | null } | null;
     market_impacts: Array<{ asset_key: string; horizon: string; heat_score: number | null; price_direction: string }>;
+    advice: Array<{ id: string; title: string; output_mode: string; review_status: string; reviewed_by?: string | null; reviewed_at?: string | null }>;
   };
   status: {
     compare_ready: boolean;
@@ -40,13 +42,16 @@ export type EventExperimentCompareViewModel = {
     groupMatrix: Array<{ groupCode: string; groupState: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricingState: { state: string; squeezeRiskScore: number | null; liquidityFragilityScore: number | null } | null;
     marketImpacts: Array<{ assetKey: string; horizon: string; heatScore: number | null; priceDirection: string }>;
+    advice: Array<{ id: string; title: string; outputMode: string; reviewStatus: string; reviewedBy: string | null; reviewedAt: string | null }>;
   };
   experiment: {
     groupMatrix: Array<{ groupCode: string; groupState: string | null; T1D: string | null; T3D: string | null; T2W: string | null; T1M: string | null }>;
     pricingState: { state: string; squeezeRiskScore: number | null; liquidityFragilityScore: number | null } | null;
     marketImpacts: Array<{ assetKey: string; horizon: string; heatScore: number | null; priceDirection: string }>;
+    advice: Array<{ id: string; title: string; outputMode: string; reviewStatus: string; reviewedBy: string | null; reviewedAt: string | null }>;
   };
   status: { compareReady: boolean; missingSections: string[]; message: string | null };
+  summary: string[];
 };
 
 export type EventExperimentCompareFeed = {
@@ -81,11 +86,62 @@ function normalizeSide(side: ComparePayload["baseline"]) {
       heatScore: item.heat_score,
       priceDirection: item.price_direction,
     })),
+    advice: side.advice.map((item) => ({
+      id: item.id,
+      title: item.title,
+      outputMode: item.output_mode,
+      reviewStatus: item.review_status,
+      reviewedBy: item.reviewed_by ?? null,
+      reviewedAt: item.reviewed_at ?? null,
+    })),
   };
 }
 
+function buildSummary(compare: Omit<EventExperimentCompareViewModel, "summary">): string[] {
+  if (!compare.status.compareReady) {
+    return [];
+  }
+
+  const summary: string[] = [];
+  const baselineGroups = new Map(compare.baseline.groupMatrix.map((row) => [row.groupCode, row]));
+  const experimentGroups = new Map(compare.experiment.groupMatrix.map((row) => [row.groupCode, row]));
+  for (const [groupCode, experimentRow] of experimentGroups.entries()) {
+    const baselineRow = baselineGroups.get(groupCode);
+    if (!baselineRow) {
+      continue;
+    }
+    if ((baselineRow.T1D ?? null) !== (experimentRow.T1D ?? null)) {
+      summary.push(`${groupCode} T1D changed from ${baselineRow.T1D ?? "none"} to ${experimentRow.T1D ?? "none"}.`);
+    }
+  }
+
+  if ((compare.baseline.pricingState?.state ?? null) !== (compare.experiment.pricingState?.state ?? null)) {
+    summary.push(
+      `Pricing state changed from ${compare.baseline.pricingState?.state ?? "unavailable"} to ${compare.experiment.pricingState?.state ?? "unavailable"}.`,
+    );
+  }
+
+  const baselineMarket = new Map(compare.baseline.marketImpacts.map((item) => [`${item.assetKey}:${item.horizon}`, item]));
+  let maxDelta: { assetKey: string; delta: number } | null = null;
+  for (const experimentItem of compare.experiment.marketImpacts) {
+    const baselineItem = baselineMarket.get(`${experimentItem.assetKey}:${experimentItem.horizon}`);
+    if (!baselineItem || baselineItem.heatScore == null || experimentItem.heatScore == null) {
+      continue;
+    }
+    const delta = Math.abs(experimentItem.heatScore - baselineItem.heatScore);
+    if (delta > 0 && (!maxDelta || delta > maxDelta.delta)) {
+      maxDelta = { assetKey: experimentItem.assetKey, delta };
+    }
+  }
+  if (maxDelta) {
+    summary.push(`Largest market heat change: ${maxDelta.assetKey} moved by ${maxDelta.delta.toFixed(2)}.`);
+  }
+
+  return summary.length > 0 ? summary : ["No material delta detected yet."];
+}
+
 function normalizeCompare(payload: ComparePayload): EventExperimentCompareViewModel {
-  return {
+  const normalized = {
     eventId: payload.event_id,
     versionId: payload.version_id,
     baselineBranch: {
@@ -111,6 +167,10 @@ function normalizeCompare(payload: ComparePayload): EventExperimentCompareViewMo
       missingSections: payload.status.missing_sections,
       message: payload.status.message,
     },
+  };
+  return {
+    ...normalized,
+    summary: buildSummary(normalized),
   };
 }
 

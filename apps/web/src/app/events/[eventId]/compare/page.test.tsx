@@ -40,13 +40,20 @@ describe("EventExperimentComparePage", () => {
           groupMatrix: [{ groupCode: "macro_fast_money", groupState: "aggressive", T1D: "buy dips", T3D: null, T2W: null, T1M: "fade later" }],
           pricingState: { state: "partially_priced", squeezeRiskScore: 0.71, liquidityFragilityScore: 0.66 },
           marketImpacts: [{ assetKey: "US2Y", horizon: "T1D", heatScore: 0.82, priceDirection: "down" }],
+          advice: [],
         },
         experiment: {
           groupMatrix: [{ groupCode: "macro_fast_money", groupState: "squeezed", T1D: "forced covering", T3D: null, T2W: null, T1M: null }],
           pricingState: { state: "unpriced", squeezeRiskScore: 0.92, liquidityFragilityScore: 0.74 },
           marketImpacts: [{ assetKey: "US2Y", horizon: "T1D", heatScore: 0.94, priceDirection: "down" }],
+          advice: [{ id: "advice-1", title: "Review experiment branch: Dollar squeeze what-if", outputMode: "research", reviewStatus: "draft", reviewedBy: null, reviewedAt: null }],
         },
         status: { compareReady: true, missingSections: [], message: null },
+        summary: [
+          "macro_fast_money T1D changed from buy dips to forced covering.",
+          "Pricing state changed from partially_priced to unpriced.",
+          "Largest market heat change: US2Y moved by 0.12.",
+        ],
       },
       error: null,
     });
@@ -59,11 +66,42 @@ describe("EventExperimentComparePage", () => {
     );
 
     expect(markup).toContain("Experiment comparison");
+    expect(markup).toContain("Delta summary");
+    expect(markup).toContain("Pricing state changed from partially_priced to unpriced.");
+    expect(markup).toContain("Experiment advice");
+    expect(markup).toContain("Review experiment branch: Dollar squeeze what-if");
+    expect(markup).toContain("Approve");
     expect(markup).toContain("Base case");
     expect(markup).toContain("Dollar squeeze what-if");
     expect(markup).toContain("forced covering");
     expect(markup).toContain("unpriced");
     expect(markup).toContain("US2Y");
+  });
+
+  it("renders a no-delta summary message when no material delta exists", async () => {
+    getEventExperimentCompareMock.mockResolvedValue({
+      compare: {
+        eventId: "11111111-1111-1111-1111-111111111111",
+        versionId: "22222222-2222-2222-2222-222222222222",
+        baselineBranch: { id: "a", name: "Base case", branchKind: "base", branchDepth: 0, probability: 1, confidence: 0.5 },
+        experimentBranch: { id: "b", name: "Experiment", branchKind: "secondary_shock", branchDepth: 1, probability: 0.35, confidence: 0.57 },
+        baseline: { groupMatrix: [], pricingState: null, marketImpacts: [], advice: [] },
+        experiment: { groupMatrix: [], pricingState: null, marketImpacts: [], advice: [] },
+        status: { compareReady: true, missingSections: [], message: null },
+        summary: ["No material delta detected yet."],
+      },
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await EventExperimentComparePage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+        searchParams: Promise.resolve({ branchId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", versionId: "22222222-2222-2222-2222-222222222222" }),
+      }),
+    );
+
+    expect(markup).toContain("Delta summary");
+    expect(markup).toContain("No material delta detected yet.");
   });
 
   it("renders a compare-not-ready state when branch results are missing", async () => {
@@ -73,9 +111,10 @@ describe("EventExperimentComparePage", () => {
         versionId: "22222222-2222-2222-2222-222222222222",
         baselineBranch: { id: "a", name: "Base case", branchKind: "base", branchDepth: 0, probability: 1, confidence: 0.5 },
         experimentBranch: { id: "b", name: "Dollar squeeze what-if", branchKind: "secondary_shock", branchDepth: 1, probability: 0.35, confidence: 0.57 },
-        baseline: { groupMatrix: [], pricingState: null, marketImpacts: [] },
-        experiment: { groupMatrix: [], pricingState: null, marketImpacts: [] },
+        baseline: { groupMatrix: [], pricingState: null, marketImpacts: [], advice: [] },
+        experiment: { groupMatrix: [], pricingState: null, marketImpacts: [], advice: [] },
         status: { compareReady: false, missingSections: ["group_matrix", "pricing_state"], message: "Experiment branch exists, but one or more comparison sections are not ready yet." },
+        summary: [],
       },
       error: null,
     });

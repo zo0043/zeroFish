@@ -606,8 +606,15 @@ async def test_projection_activities_upsert_dashboard_and_workbench_rows() -> No
                 event_id=event_record.id,
                 event_version_id=version_record.id,
                 branch_id=branch_record.id,
+                output_mode="research",
                 advice_type="defense",
                 title="Stay defensive in front-end duration",
+                thesis="Seeded projection thesis",
+                time_window="T1D",
+                trigger_conditions={},
+                exit_conditions={},
+                invalidation_conditions={},
+                major_risks=[],
                 confidence=0.79,
                 review_status="draft",
             )
@@ -1187,6 +1194,7 @@ async def test_version_and_outbox_activities_persist_rows_to_database() -> None:
 async def test_materialize_experiment_compare_pack_persists_branch_scoped_outputs_idempotently() -> None:
     from app.activities.experiments import materialize_experiment_compare_pack
     from app.infrastructure.db.models import (
+        AdviceCardRecord,
         EventRecord,
         EventVersionRecord,
         GroupReactionRecord,
@@ -1296,6 +1304,7 @@ async def test_materialize_experiment_compare_pack_persists_branch_scoped_output
             reactions = list((await session.execute(select(GroupReactionRecord))).scalars())
             pricing_rows = list((await session.execute(select(PricingStateAssessmentRecord))).scalars())
             market_impacts = list((await session.execute(select(MarketImpactRecord))).scalars())
+            advice_cards = list((await session.execute(select(AdviceCardRecord))).scalars())
 
             assert len(reactions) == 1
             assert reactions[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
@@ -1308,6 +1317,267 @@ async def test_materialize_experiment_compare_pack_persists_branch_scoped_output
             assert len(market_impacts) == 1
             assert market_impacts[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
             assert market_impacts[0].asset_key == "US2Y"
+
+            assert len(advice_cards) == 1
+            assert advice_cards[0].branch_id == UUID("00000000-0000-0000-0000-000000000666")
+            assert advice_cards[0].output_mode == "research"
+            assert advice_cards[0].title == "Review experiment branch: Dollar squeeze what-if"
+            assert advice_cards[0].review_status == "draft"
+    finally:
+        reset_session_factory()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_materialize_experiment_compare_pack_applies_group_state_and_actor_overrides() -> None:
+    from app.activities.experiments import materialize_experiment_compare_pack
+    from app.infrastructure.db.models import EventRecord, EventVersionRecord, GroupReactionRecord, ScenarioBranchRecord
+    from app.infrastructure.db.session import configure_session_factory, reset_session_factory
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_foreign_keys(dbapi_connection, _record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    engine = engine.execution_options(
+        schema_translate_map={
+            "audit": None,
+            "event_core": None,
+            "scenario": None,
+            "evidence": None,
+            "analysis": None,
+            "advice": None,
+            "read_models": None,
+        }
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(EventRecord.metadata.create_all)
+
+    session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    configure_session_factory(session_factory)
+
+    try:
+        async with session_factory() as session:
+            event_record = EventRecord(
+                id=UUID("00000000-0000-0000-0000-000000000811"),
+                workspace_id=UUID("00000000-0000-0000-0000-000000000222"),
+                title="Override compare pack",
+                status="active",
+                uncertainty_level="high",
+                latest_version_id=UUID("00000000-0000-0000-0000-000000000844"),
+                current_primary_branch_id=UUID("00000000-0000-0000-0000-000000000833"),
+            )
+            version = EventVersionRecord(
+                id=UUID("00000000-0000-0000-0000-000000000844"),
+                event_id=event_record.id,
+                version_no=1,
+                source_type="system",
+                based_on_version_id=None,
+                summary="Base version",
+                change_summary="Initial version",
+                created_by="seed",
+            )
+            baseline_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000833"),
+                event_id=event_record.id,
+                parent_branch_id=None,
+                branch_kind="base",
+                name="Base scenario",
+                description="Primary branch",
+                branch_depth=0,
+                is_primary=True,
+                is_active=True,
+                trigger_conditions={},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=1.0,
+                current_confidence=0.8,
+            )
+            experiment_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000866"),
+                event_id=event_record.id,
+                parent_branch_id=baseline_branch.id,
+                branch_kind="secondary_shock",
+                name="Fed override what-if",
+                description="Experiment branch",
+                branch_depth=1,
+                is_primary=False,
+                is_active=True,
+                trigger_conditions={"experiment": {"base_version_id": str(version.id)}},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=0.55,
+                current_confidence=0.5,
+            )
+            session.add_all([event_record, version, baseline_branch, experiment_branch])
+            await session.commit()
+
+        await materialize_experiment_compare_pack(
+            event_id=str(event_record.id),
+            branch_id=str(experiment_branch.id),
+            base_version_id=str(version.id),
+            experiment_payload={
+                "name": "Fed override what-if",
+                "actor_overrides": [{"actor": "fed", "stance": "hawkish"}],
+                "group_state_overrides": [
+                    {
+                        "group_code": "macro_fast_money",
+                        "group_state": "defensive",
+                        "stance": "raise cash",
+                    }
+                ],
+            },
+            triggered_by="analyst-1",
+        )
+
+        async with session_factory() as session:
+            reactions = list((await session.execute(select(GroupReactionRecord))).scalars())
+            assert len(reactions) == 1
+            assert reactions[0].group_state == "defensive"
+            assert reactions[0].stance == "raise cash"
+            assert "fed hawkish" in (reactions[0].evidence_summary or "")
+    finally:
+        reset_session_factory()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_materialize_experiment_compare_pack_uses_probability_to_scale_pricing_and_heat() -> None:
+    from app.activities.experiments import materialize_experiment_compare_pack
+    from app.infrastructure.db.models import EventRecord, EventVersionRecord, MarketImpactRecord, PricingStateAssessmentRecord, ScenarioBranchRecord
+    from app.infrastructure.db.session import configure_session_factory, reset_session_factory
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _enable_foreign_keys(dbapi_connection, _record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    engine = engine.execution_options(
+        schema_translate_map={
+            "audit": None,
+            "event_core": None,
+            "scenario": None,
+            "evidence": None,
+            "analysis": None,
+            "advice": None,
+            "read_models": None,
+        }
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(EventRecord.metadata.create_all)
+
+    session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    configure_session_factory(session_factory)
+
+    try:
+        async with session_factory() as session:
+            event_record = EventRecord(
+                id=UUID("00000000-0000-0000-0000-000000000911"),
+                workspace_id=UUID("00000000-0000-0000-0000-000000000222"),
+                title="Probability compare pack",
+                status="active",
+                uncertainty_level="high",
+                latest_version_id=UUID("00000000-0000-0000-0000-000000000944"),
+                current_primary_branch_id=UUID("00000000-0000-0000-0000-000000000933"),
+            )
+            version = EventVersionRecord(
+                id=UUID("00000000-0000-0000-0000-000000000944"),
+                event_id=event_record.id,
+                version_no=1,
+                source_type="system",
+                based_on_version_id=None,
+                summary="Base version",
+                change_summary="Initial version",
+                created_by="seed",
+            )
+            baseline_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000933"),
+                event_id=event_record.id,
+                parent_branch_id=None,
+                branch_kind="base",
+                name="Base scenario",
+                description="Primary branch",
+                branch_depth=0,
+                is_primary=True,
+                is_active=True,
+                trigger_conditions={},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=1.0,
+                current_confidence=0.8,
+            )
+            low_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000966"),
+                event_id=event_record.id,
+                parent_branch_id=baseline_branch.id,
+                branch_kind="secondary_shock",
+                name="Low probability",
+                description="Experiment branch",
+                branch_depth=1,
+                is_primary=False,
+                is_active=True,
+                trigger_conditions={"experiment": {"base_version_id": str(version.id)}},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=0.2,
+                current_confidence=0.5,
+            )
+            high_branch = ScenarioBranchRecord(
+                id=UUID("00000000-0000-0000-0000-000000000977"),
+                event_id=event_record.id,
+                parent_branch_id=baseline_branch.id,
+                branch_kind="secondary_shock",
+                name="High probability",
+                description="Experiment branch",
+                branch_depth=1,
+                is_primary=False,
+                is_active=True,
+                trigger_conditions={"experiment": {"base_version_id": str(version.id)}},
+                invalidation_conditions={},
+                time_window={},
+                current_probability=0.8,
+                current_confidence=0.5,
+            )
+            session.add_all([event_record, version, baseline_branch, low_branch, high_branch])
+            await session.commit()
+
+        await materialize_experiment_compare_pack(
+            event_id=str(event_record.id),
+            branch_id=str(low_branch.id),
+            base_version_id=str(version.id),
+            experiment_payload={"name": "Low probability", "branch_probability_overrides": [{"branch_id": str(low_branch.id), "probability": 0.2}]},
+            triggered_by="analyst-1",
+        )
+        await materialize_experiment_compare_pack(
+            event_id=str(event_record.id),
+            branch_id=str(high_branch.id),
+            base_version_id=str(version.id),
+            experiment_payload={"name": "High probability", "branch_probability_overrides": [{"branch_id": str(high_branch.id), "probability": 0.8}]},
+            triggered_by="analyst-1",
+        )
+
+        async with session_factory() as session:
+            pricing_rows = {
+                row.branch_id: row
+                for row in list((await session.execute(select(PricingStateAssessmentRecord))).scalars())
+            }
+            impact_rows = {
+                row.branch_id: row
+                for row in list((await session.execute(select(MarketImpactRecord))).scalars())
+            }
+
+            assert pricing_rows[low_branch.id].squeeze_risk_score is not None
+            assert pricing_rows[high_branch.id].squeeze_risk_score is not None
+            assert pricing_rows[low_branch.id].squeeze_risk_score < pricing_rows[high_branch.id].squeeze_risk_score
+            assert impact_rows[low_branch.id].heat_score is not None
+            assert impact_rows[high_branch.id].heat_score is not None
+            assert impact_rows[low_branch.id].heat_score < impact_rows[high_branch.id].heat_score
     finally:
         reset_session_factory()
         await engine.dispose()
