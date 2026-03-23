@@ -116,13 +116,13 @@ if [[ -z "${EVENT_ID}" ]]; then
 fi
 
 if [[ -z "${EVENT_ID}" && "${ALLOW_EVENT_CREATE}" == "1" ]]; then
-  printf 'api-smoke: no seeded event found and create fallback is disabled without a valid initial evidence id.\n' >&2
-  printf 'api-smoke: set EVENT_ID or pre-seed an event before rerunning.\n' >&2
+  printf 'api-smoke: no seeded event found. bootstrap should normally seed a demo event before this smoke runs.\n' >&2
+  printf 'api-smoke: set EVENT_ID or create an event manually before rerunning.\n' >&2
   exit 1
 fi
 
 if [[ -z "${EVENT_ID}" ]]; then
-  printf 'api-smoke: no event id available. Set EVENT_ID or rerun with ALLOW_EVENT_CREATE=1.\n' >&2
+  printf 'api-smoke: no event id available. Rerun bootstrap, set EVENT_ID, or create an event manually.\n' >&2
   exit 1
 fi
 

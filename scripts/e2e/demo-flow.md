@@ -20,6 +20,7 @@ This flow is the current reproducible P0 operator path. It matches the routes, s
 ## Flow
 
 1. Create an event through `POST /api/v1/events` with an `Idempotency-Key` header.
+   - If you used `just bootstrap`, you may reuse the seeded `P0 Demo Event` instead of creating a fresh event.
    - Minimal request body:
       ```json
        {

@@ -84,7 +84,7 @@ if [[ -z "${EVENT_ID}" ]]; then
 fi
 
 if [[ -z "${EVENT_ID}" ]]; then
-  printf 'workbench-read: no event id available. Seed an event or set EVENT_ID.\n' >&2
+  printf 'workbench-read: no event id available. Rerun bootstrap, seed an event, or set EVENT_ID.\n' >&2
   exit 1
 fi
 
