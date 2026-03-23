@@ -91,6 +91,7 @@ class Event(Base, TimestampMixin):
     baseline_context_snapshots: Mapped[list["BaselineContextSnapshot"]] = relationship(back_populates="event")
     group_state_snapshots: Mapped[list["GroupStateSnapshot"]] = relationship(back_populates="event")
     group_reactions: Mapped[list["GroupReaction"]] = relationship(back_populates="event")
+    narrative_clusters: Mapped[list["NarrativeCluster"]] = relationship(back_populates="event")
     pricing_state_assessments: Mapped[list["PricingStateAssessment"]] = relationship(back_populates="event")
     market_impacts: Mapped[list["MarketImpact"]] = relationship(back_populates="event")
     advice_cards: Mapped[list["AdviceCard"]] = relationship(back_populates="event")
@@ -154,6 +155,7 @@ class EventVersion(Base):
     baseline_context_snapshots: Mapped[list["BaselineContextSnapshot"]] = relationship(back_populates="event_version")
     group_state_snapshots: Mapped[list["GroupStateSnapshot"]] = relationship(back_populates="event_version")
     group_reactions: Mapped[list["GroupReaction"]] = relationship(back_populates="event_version")
+    narrative_clusters: Mapped[list["NarrativeCluster"]] = relationship(back_populates="event_version")
     pricing_state_assessments: Mapped[list["PricingStateAssessment"]] = relationship(back_populates="event_version")
     market_impacts: Mapped[list["MarketImpact"]] = relationship(back_populates="event_version")
     advice_cards: Mapped[list["AdviceCard"]] = relationship(back_populates="event_version")
@@ -516,6 +518,36 @@ class GroupReaction(Base):
     branch: Mapped[ScenarioBranch] = relationship(back_populates="group_reactions")
     group_template: Mapped[GroupTemplate] = relationship(back_populates="reactions")
     group_state_snapshot: Mapped[GroupStateSnapshot] = relationship(back_populates="reactions")
+
+
+class NarrativeCluster(Base):
+    __tablename__ = "narrative_clusters"
+    __table_args__ = (
+        Index("idx_narrative_clusters_event_version", "event_id", "event_version_id"),
+        {"schema": "analysis"},
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    event_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("event_core.events.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    event_version_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("event_core.event_versions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    cluster_kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    prominence_score: Mapped[float] = mapped_column(Float, nullable=False)
+    velocity_score: Mapped[float] = mapped_column(Float, nullable=False)
+    source_diversity_score: Mapped[float] = mapped_column(Float, nullable=False)
+    risk_flag: Mapped[str] = mapped_column(String(40), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    event: Mapped[Event] = relationship(back_populates="narrative_clusters")
+    event_version: Mapped[EventVersion] = relationship(back_populates="narrative_clusters")
 
 
 class PricingStateAssessment(Base):
