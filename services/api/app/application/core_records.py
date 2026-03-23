@@ -44,6 +44,8 @@ from app.contracts import (
     HeatmapItem,
     MarketImpact as MarketImpactResponse,
     MarketImpactListResponse,
+    NarrativeClusterListResponse,
+    NarrativeClusterResponse,
     PaginationMeta,
     PortfolioEventImpactItem,
     PortfolioEventImpactResponse,
@@ -78,6 +80,7 @@ from app.infrastructure.db.models import (
     EvidenceItem,
     GroupReaction as GroupReactionORM,
     MarketImpact as MarketImpactORM,
+    NarrativeCluster as NarrativeClusterORM,
     Operation,
     PricingStateAssessment,
     ScenarioBranch as ScenarioBranchORM,
@@ -579,6 +582,23 @@ async def list_branches(
     return BranchListResponse(items=[_to_scenario_branch(branch) for branch in branches])
 
 
+async def list_narratives(
+    session: AsyncSession,
+    principal: Principal,
+    event_id: UUID,
+    version_id: UUID | None,
+) -> NarrativeClusterListResponse:
+    event = await get_event(session, principal, event_id)
+    version = await _resolve_event_version_for_event(session, event, version_id)
+
+    stmt = select(NarrativeClusterORM).where(NarrativeClusterORM.event_id == event.id)
+    if version is not None:
+        stmt = stmt.where(NarrativeClusterORM.event_version_id == version.id)
+    stmt = stmt.order_by(NarrativeClusterORM.prominence_score.desc(), NarrativeClusterORM.created_at.asc())
+    rows = list((await session.execute(stmt)).scalars().all())
+    return NarrativeClusterListResponse(items=[NarrativeClusterResponse.model_validate(row) for row in rows])
+
+
 async def get_event_workbench(
     session: AsyncSession,
     principal: Principal,
@@ -609,6 +629,7 @@ async def get_event_workbench(
     heatmap = [HeatmapItem.model_validate(item) for item in (projection.heatmap_summary or [])]
     if horizon is not None:
         heatmap = [item for item in heatmap if item.horizon == horizon]
+    narratives = await list_narratives(session, principal, event.id, version.id)
 
     return EventWorkbenchResponse(
         event_id=event.id,
@@ -624,6 +645,7 @@ async def get_event_workbench(
         advice_summary=[
             AdviceSummaryItem.model_validate(item) for item in (projection.advice_summary or [])
         ],
+        narratives=narratives.items,
     )
 
 

@@ -169,6 +169,20 @@ class AdviceSummaryItem(ApiModel):
     review_status: ReviewStatus
 
 
+class NarrativeClusterResponse(ApiModel):
+    id: UUID
+    label: str
+    cluster_kind: str
+    prominence_score: float
+    velocity_score: float
+    source_diversity_score: float
+    risk_flag: str
+
+
+class NarrativeClusterListResponse(ApiModel):
+    items: list[NarrativeClusterResponse]
+
+
 class EventWorkbenchResponse(ApiModel):
     event_id: UUID
     version_id: UUID
@@ -177,6 +191,7 @@ class EventWorkbenchResponse(ApiModel):
     pricing_state: WorkbenchPricingState | None = None
     heatmap: list[HeatmapItem] = Field(default_factory=list)
     advice_summary: list[AdviceSummaryItem] = Field(default_factory=list)
+    narratives: list[NarrativeClusterResponse] = Field(default_factory=list)
 
 
 class ExperimentCompareSide(ApiModel):

@@ -216,6 +216,37 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
           </article>
 
           <article className="event-detail__panel">
+            <p className="eyebrow">Narratives</p>
+            <h2>Narrative competition</h2>
+            <div className="workbench-heatmap">
+              {workbench.narratives.map((item) => (
+                <article className="event-evidence-item" key={item.id}>
+                  <h3>{item.label}</h3>
+                  <p className="muted">{formatLabel(item.clusterKind)}</p>
+                  <dl className="event-card__meta">
+                    <div>
+                      <dt>Prominence</dt>
+                      <dd>{item.prominenceScore}</dd>
+                    </div>
+                    <div>
+                      <dt>Velocity</dt>
+                      <dd>{item.velocityScore}</dd>
+                    </div>
+                    <div>
+                      <dt>Source diversity</dt>
+                      <dd>{item.sourceDiversityScore}</dd>
+                    </div>
+                    <div>
+                      <dt>Risk flag</dt>
+                      <dd>{formatLabel(item.riskFlag)}</dd>
+                    </div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+          </article>
+
+          <article className="event-detail__panel">
             <p className="eyebrow">Advice</p>
             <h2>Current recommendations</h2>
             <div className="workbench-advice">

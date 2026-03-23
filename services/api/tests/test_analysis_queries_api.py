@@ -92,6 +92,7 @@ async def _seed_analysis_records(
         GroupStateSnapshot,
         GroupTemplate,
         MarketImpact,
+        NarrativeCluster,
         PricingStateAssessment,
         ScenarioBranch,
     )
@@ -271,6 +272,26 @@ async def _seed_analysis_records(
                     confidence=0.58,
                     review_status=ReviewStatus.APPROVED,
                     reviewed_by="risk-chair",
+                ),
+                NarrativeCluster(
+                    event_id=event.id,
+                    event_version_id=version.id,
+                    label="Growth scare narrative",
+                    cluster_kind="narrative",
+                    prominence_score=0.88,
+                    velocity_score=0.73,
+                    source_diversity_score=0.54,
+                    risk_flag="normal",
+                ),
+                NarrativeCluster(
+                    event_id=event.id,
+                    event_version_id=version.id,
+                    label="Policy calming counter-narrative",
+                    cluster_kind="counter_narrative",
+                    prominence_score=0.41,
+                    velocity_score=0.29,
+                    source_diversity_score=0.62,
+                    risk_flag="high_noise",
                 ),
             ]
         )
@@ -612,6 +633,25 @@ async def test_workbench_reads_projection_snapshot(analysis_api_env) -> None:
     assert payload["pricing_state"]["state"] == "partially_priced"
     assert payload["heatmap"][0]["asset_key"] == "US2Y"
     assert payload["advice_summary"][0]["title"] == "Stay defensive in front-end duration"
+    assert payload["narratives"][0]["label"] == "Growth scare narrative"
+
+
+@pytest.mark.asyncio
+async def test_narratives_route_returns_version_scoped_clusters(analysis_api_env) -> None:
+    client, session_factory, principal = analysis_api_env
+    event_id, version_id, _ = await _seed_analysis_records(session_factory, principal)
+
+    response = await client.get(
+        f"/api/v1/events/{event_id}/narratives",
+        params={"version_id": str(version_id)},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [item["label"] for item in payload["items"]] == [
+        "Growth scare narrative",
+        "Policy calming counter-narrative",
+    ]
 
 
 @pytest.mark.asyncio

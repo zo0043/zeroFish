@@ -28,6 +28,15 @@ type EventWorkbenchResponse = {
     heat_score: number | null;
     price_direction: string;
   }>;
+  narratives: Array<{
+    id: string;
+    label: string;
+    cluster_kind: string;
+    prominence_score: number;
+    velocity_score: number;
+    source_diversity_score: number;
+    risk_flag: string;
+  }>;
   advice_summary: Array<{
     id: string;
     type: string;
@@ -108,6 +117,15 @@ export type EventWorkbenchViewModel = {
     horizon: string;
     heatScore: number | null;
     priceDirection: string;
+  }>;
+  narratives: Array<{
+    id: string;
+    label: string;
+    clusterKind: string;
+    prominenceScore: number;
+    velocityScore: number;
+    sourceDiversityScore: number;
+    riskFlag: string;
   }>;
   adviceSummary: Array<{
     id: string;
@@ -266,6 +284,15 @@ function normalizeWorkbench(
       horizon: item.horizon,
       heatScore: item.heat_score,
       priceDirection: item.price_direction,
+    })),
+    narratives: payload.narratives.map((item) => ({
+      id: item.id,
+      label: item.label,
+      clusterKind: item.cluster_kind,
+      prominenceScore: item.prominence_score,
+      velocityScore: item.velocity_score,
+      sourceDiversityScore: item.source_diversity_score,
+      riskFlag: item.risk_flag,
     })),
     adviceSummary: payload.advice_summary.map((item) => {
       const reviewDetails = adviceReviewDetails.get(item.id);
