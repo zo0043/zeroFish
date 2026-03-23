@@ -8,6 +8,7 @@ bootstrap:
     python -m pip install -e services/workflow-worker
     python -m alembic -c services/api/alembic.ini upgrade head
     PYTHONPATH=services/api python services/api/scripts/seed_group_templates.py --scope global
+    PYTHONPATH=services/api python services/api/scripts/seed_demo_event.py
     corepack pnpm contracts:generate
 
 docker-up:
