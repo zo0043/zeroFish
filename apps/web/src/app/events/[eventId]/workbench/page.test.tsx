@@ -92,6 +92,26 @@ describe("EventWorkbenchPage", () => {
             priceDirection: "down",
           },
         ],
+        narratives: [
+          {
+            id: "66666666-6666-6666-6666-666666666666",
+            label: "Growth scare narrative",
+            clusterKind: "narrative",
+            prominenceScore: 0.88,
+            velocityScore: 0.73,
+            sourceDiversityScore: 0.54,
+            riskFlag: "normal",
+          },
+          {
+            id: "77777777-7777-7777-7777-777777777777",
+            label: "Policy calming counter-narrative",
+            clusterKind: "counter_narrative",
+            prominenceScore: 0.41,
+            velocityScore: 0.29,
+            sourceDiversityScore: 0.62,
+            riskFlag: "high_noise",
+          },
+        ],
         adviceSummary: [
           {
             id: "44444444-4444-4444-4444-444444444444",
@@ -118,6 +138,9 @@ describe("EventWorkbenchPage", () => {
     expect(markup).toContain("Base case");
     expect(markup).toContain("buy dips");
     expect(markup).toContain("US2Y");
+    expect(markup).toContain("Narrative competition");
+    expect(markup).toContain("Growth scare narrative");
+    expect(markup).toContain("Policy calming counter-narrative");
     expect(markup).toContain("Stay defensive in front-end duration");
     expect(markup).toContain("Current review status");
     expect(markup).toContain("Approve");
@@ -156,6 +179,7 @@ describe("EventWorkbenchPage", () => {
         groupMatrix: [],
         pricingState: null,
         heatmap: [],
+        narratives: [],
         adviceSummary: [
           {
             id: "44444444-4444-4444-4444-444444444444",
