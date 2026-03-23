@@ -11,6 +11,7 @@ from app.application.core_records import (
     get_event_experiment_compare as get_event_experiment_compare_record,
     get_event_workbench as get_event_workbench_record,
     get_pricing_state as get_pricing_state_record,
+    list_narratives as list_narratives_record,
     list_advice as list_advice_record,
     list_group_reactions as list_group_reactions_record,
     list_market_impacts as list_market_impacts_record,
@@ -24,6 +25,7 @@ from app.contracts import (
     GroupReactionListResponse,
     Horizon,
     MarketImpactListResponse,
+    NarrativeClusterListResponse,
     OutputMode,
     PricingStateResponse,
     ReviewStatus,
@@ -47,6 +49,22 @@ async def get_event_experiment_compare(
 ) -> EventExperimentCompareResponse:
     await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
     return await get_event_experiment_compare_record(session, principal, event_id, version_id, branch_id)
+
+
+@router.get(
+    "/{event_id}/narratives",
+    response_model=NarrativeClusterListResponse,
+    tags=["Narratives"],
+    operation_id="listEventNarratives",
+)
+async def list_event_narratives(
+    event_id: UUID,
+    session: DbSessionDep,
+    principal: PrincipalDep,
+    version_id: UUID | None = Query(default=None),
+) -> NarrativeClusterListResponse:
+    await require_event_access(session, principal=principal, event_id=event_id, permission="view_event")
+    return await list_narratives_record(session, principal, event_id, version_id)
 
 
 @router.get(
