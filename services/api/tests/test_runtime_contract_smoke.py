@@ -40,6 +40,7 @@ async def test_wave0_runtime_contract_smoke_enforces_bootstrap_assumptions(monke
     just_commands = justfile.read_text(encoding="utf-8")
     for command in ("bootstrap:", "test-api:", "test-worker:", "test-web:", "staging-up:", "staging-smoke:"):
         assert command in just_commands, f"Missing canonical command in justfile: {command}"
+    assert "services/api/scripts/seed_demo_event.py" in just_commands
 
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/zerofish")
     monkeypatch.setenv("TEMPORAL_HOST", "127.0.0.1:7233")

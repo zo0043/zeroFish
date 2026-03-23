@@ -74,6 +74,7 @@ just bootstrap
 > `python -m pip install -e services/workflow-worker`
 > `python -m alembic -c services/api/alembic.ini upgrade head`
 > `PYTHONPATH=services/api python services/api/scripts/seed_group_templates.py --scope global`
+> `PYTHONPATH=services/api python services/api/scripts/seed_demo_event.py`
 > `corepack pnpm contracts:generate`
 
 4. 启动 API：
@@ -123,6 +124,8 @@ just staging-smoke
 ```
 
 Node 工作区命令统一通过 `corepack pnpm ...` 执行，不支持 `npm install` 或其他包管理器。
+
+`bootstrap` 现在还会自动种出一个 `P0 Demo Event`，这样 fresh database 下的 dashboard/workbench/demo 路径不会因为没有任何事件而直接卡住。
 
 ## 发布与验收工件
 
