@@ -77,6 +77,17 @@ describe("getEventWorkbench", () => {
               price_direction: "down",
             },
           ],
+          narratives: [
+            {
+              id: "66666666-6666-6666-6666-666666666666",
+              label: "Growth scare narrative",
+              cluster_kind: "narrative",
+              prominence_score: 0.88,
+              velocity_score: 0.73,
+              source_diversity_score: 0.54,
+              risk_flag: "normal",
+            },
+          ],
           advice_summary: [
             {
               id: "44444444-4444-4444-4444-444444444444",
@@ -176,6 +187,17 @@ describe("getEventWorkbench", () => {
             horizon: "T1D",
             heatScore: 0.82,
             priceDirection: "down",
+          },
+        ],
+        narratives: [
+          {
+            id: "66666666-6666-6666-6666-666666666666",
+            label: "Growth scare narrative",
+            clusterKind: "narrative",
+            prominenceScore: 0.88,
+            velocityScore: 0.73,
+            sourceDiversityScore: 0.54,
+            riskFlag: "normal",
           },
         ],
         adviceSummary: [
