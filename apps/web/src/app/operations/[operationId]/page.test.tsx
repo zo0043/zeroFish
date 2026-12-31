@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import OperationStatusPage from "./page";
+import OperationStatusPage, { generateMetadata } from "./page";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { getOperationStatus } from "@/server/dal/operation";
 
@@ -192,5 +192,57 @@ describe("OperationStatusPage", () => {
 
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/compare?branchId=33333333-3333-3333-3333-333333333333&amp;versionId=22222222-2222-2222-2222-222222222222"');
     expect(markup).toContain("Open experiment compare");
+  });
+
+  it("generates metadata from formatted operation kind with Operation status context", async () => {
+    getOperationStatusMock.mockResolvedValue({
+      operation: {
+        id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        kind: "experiment_run",
+        targetType: "experiment",
+        targetId: "33333333-3333-3333-3333-333333333333",
+        workflowId: null,
+        status: "running",
+        stage: "analysis",
+        progress: 50,
+        errorCode: null,
+        errorMessage: null,
+        compareContext: null,
+        requestedBy: "operator",
+        createdAt: "2026-03-19T13:00:00Z",
+        updatedAt: "2026-03-19T13:00:05Z",
+      },
+      error: null,
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }),
+      }),
+    ).resolves.toEqual({ title: "Experiment run | Operation status" });
+  });
+
+  it("falls back to Operation status when unavailable and Access denied when unauthenticated", async () => {
+    getOperationStatusMock.mockResolvedValueOnce({
+      operation: null,
+      error: "Operation status is temporarily unavailable.",
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }),
+      }),
+    ).resolves.toEqual({ title: "Operation status" });
+
+    getOperationStatusMock.mockReset();
+    resolveServerSessionMock.mockResolvedValue(null);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }),
+      }),
+    ).resolves.toEqual({ title: "Access denied" });
+
+    expect(getOperationStatusMock).not.toHaveBeenCalled();
   });
 });

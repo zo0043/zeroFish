@@ -1,7 +1,12 @@
+import type { Metadata } from "next";
 import React from "react";
 
 import { submitCreateEvent } from "./actions";
 import { routes } from "@/lib/routes";
+
+export const metadata: Metadata = {
+  title: "Create live event",
+};
 
 type NewEventPageProps = {
   searchParams: Promise<{ error?: string }> | { error?: string };

@@ -1,4 +1,11 @@
+import { cache } from "react";
+
 import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+import {
+  deserializeSessionCacheKey,
+  serializeSessionCacheKey,
+  type SerializedSessionCacheKey,
+} from "@/server/dal/session-cache-key";
 
 type EventDashboardResponse = {
   event: {
@@ -160,51 +167,15 @@ function normalizeBootstrap(payload: EventResourceResponse) {
   };
 }
 
-export async function getEventDashboard({
-  eventId,
-  session,
-  fetchImpl = fetch,
-  baseUrl,
-}: GetEventDashboardOptions): Promise<EventDashboardFeed> {
-  const currentSession = await resolveServerSessionInput(session);
-  if (!currentSession) {
-    return {
-      dashboard: null,
-      bootstrap: null,
-      error: "Event dashboard is temporarily unavailable.",
-    };
-  }
-
-  const url = new URL(`/api/v1/events/${eventId}/dashboard`, resolveApiBaseUrl(baseUrl));
-
-  try {
-    const response = await fetchImpl(url.toString(), {
-      cache: "no-store",
-      headers: withSessionHeaders(currentSession, {
-        Accept: "application/json",
-      }),
-    });
-
-    if (!response.ok) {
-      const eventResponse = await fetchImpl(
-        new URL(`/api/v1/events/${eventId}`, resolveApiBaseUrl(baseUrl)).toString(),
-        {
-          cache: "no-store",
-          headers: withSessionHeaders(currentSession, {
-            Accept: "application/json",
-          }),
-        },
-      );
-
-      if (eventResponse.ok) {
-        const eventPayload = (await eventResponse.json()) as EventResourceResponse;
-        return {
-          dashboard: null,
-          bootstrap: normalizeBootstrap(eventPayload),
-          error: null,
-        };
-      }
-
+const loadEventDashboard = cache(
+  async (
+    eventId: string,
+    sessionKey: SerializedSessionCacheKey,
+    resolvedBaseUrl: string,
+    fetchImpl: typeof fetch,
+  ): Promise<EventDashboardFeed> => {
+    const currentSession = await resolveServerSessionInput(deserializeSessionCacheKey(sessionKey));
+    if (!currentSession) {
       return {
         dashboard: null,
         bootstrap: null,
@@ -212,17 +183,66 @@ export async function getEventDashboard({
       };
     }
 
-    const payload = (await response.json()) as EventDashboardResponse;
-    return {
-      dashboard: normalizeDashboard(payload),
-      bootstrap: null,
-      error: null,
-    };
-  } catch {
-    return {
-      dashboard: null,
-      bootstrap: null,
-      error: "Event dashboard is temporarily unavailable.",
-    };
-  }
+    const url = new URL(`/api/v1/events/${eventId}/dashboard`, resolvedBaseUrl);
+
+    try {
+      const response = await fetchImpl(url.toString(), {
+        cache: "no-store",
+        headers: withSessionHeaders(currentSession, {
+          Accept: "application/json",
+        }),
+      });
+
+      if (!response.ok) {
+        const eventResponse = await fetchImpl(new URL(`/api/v1/events/${eventId}`, resolvedBaseUrl).toString(), {
+          cache: "no-store",
+          headers: withSessionHeaders(currentSession, {
+            Accept: "application/json",
+          }),
+        });
+
+        if (eventResponse.ok) {
+          const eventPayload = (await eventResponse.json()) as EventResourceResponse;
+          return {
+            dashboard: null,
+            bootstrap: normalizeBootstrap(eventPayload),
+            error: null,
+          };
+        }
+
+        return {
+          dashboard: null,
+          bootstrap: null,
+          error: "Event dashboard is temporarily unavailable.",
+        };
+      }
+
+      const payload = (await response.json()) as EventDashboardResponse;
+      return {
+        dashboard: normalizeDashboard(payload),
+        bootstrap: null,
+        error: null,
+      };
+    } catch {
+      return {
+        dashboard: null,
+        bootstrap: null,
+        error: "Event dashboard is temporarily unavailable.",
+      };
+    }
+  },
+);
+
+export async function getEventDashboard({
+  eventId,
+  session,
+  fetchImpl = fetch,
+  baseUrl,
+}: GetEventDashboardOptions): Promise<EventDashboardFeed> {
+  return loadEventDashboard(
+    eventId,
+    serializeSessionCacheKey(session),
+    resolveApiBaseUrl(baseUrl),
+    fetchImpl,
+  );
 }

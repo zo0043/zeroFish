@@ -7,7 +7,10 @@ import { Providers } from "./providers";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
-  title: "zeroFish",
+  title: {
+    default: "zeroFish",
+    template: "%s | zeroFish",
+  },
   description: "Event-driven multi-group behavior prediction engine",
 };
 

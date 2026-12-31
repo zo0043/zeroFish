@@ -1,4 +1,11 @@
+import { cache } from "react";
+
 import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+import {
+  deserializeSessionCacheKey,
+  serializeSessionCacheKey,
+  type SerializedSessionCacheKey,
+} from "@/server/dal/session-cache-key";
 
 type OperationResponse = {
   id: string;
@@ -83,46 +90,62 @@ function normalizeOperation(payload: OperationResponse): OperationStatusViewMode
   };
 }
 
-export async function getOperationStatus({
-  operationId,
-  session,
-  fetchImpl = fetch,
-  baseUrl,
-}: GetOperationStatusOptions): Promise<OperationStatusFeed> {
-  const currentSession = await resolveServerSessionInput(session);
-  if (!currentSession) {
-    return {
-      operation: null,
-      error: "Operation status is temporarily unavailable.",
-    };
-  }
-
-  const url = new URL(`/api/v1/operations/${operationId}`, resolveApiBaseUrl(baseUrl));
-
-  try {
-    const response = await fetchImpl(url.toString(), {
-      cache: "no-store",
-      headers: withSessionHeaders(currentSession, {
-        Accept: "application/json",
-      }),
-    });
-
-    if (!response.ok) {
+const loadOperationStatus = cache(
+  async (
+    operationId: string,
+    sessionKey: SerializedSessionCacheKey,
+    resolvedBaseUrl: string,
+    fetchImpl: typeof fetch,
+  ): Promise<OperationStatusFeed> => {
+    const currentSession = await resolveServerSessionInput(deserializeSessionCacheKey(sessionKey));
+    if (!currentSession) {
       return {
         operation: null,
         error: "Operation status is temporarily unavailable.",
       };
     }
 
-    const payload = (await response.json()) as OperationResponse;
-    return {
-      operation: normalizeOperation(payload),
-      error: null,
-    };
-  } catch {
-    return {
-      operation: null,
-      error: "Operation status is temporarily unavailable.",
-    };
-  }
+    const url = new URL(`/api/v1/operations/${operationId}`, resolvedBaseUrl);
+
+    try {
+      const response = await fetchImpl(url.toString(), {
+        cache: "no-store",
+        headers: withSessionHeaders(currentSession, {
+          Accept: "application/json",
+        }),
+      });
+
+      if (!response.ok) {
+        return {
+          operation: null,
+          error: "Operation status is temporarily unavailable.",
+        };
+      }
+
+      const payload = (await response.json()) as OperationResponse;
+      return {
+        operation: normalizeOperation(payload),
+        error: null,
+      };
+    } catch {
+      return {
+        operation: null,
+        error: "Operation status is temporarily unavailable.",
+      };
+    }
+  },
+);
+
+export async function getOperationStatus({
+  operationId,
+  session,
+  fetchImpl = fetch,
+  baseUrl,
+}: GetOperationStatusOptions): Promise<OperationStatusFeed> {
+  return loadOperationStatus(
+    operationId,
+    serializeSessionCacheKey(session),
+    resolveApiBaseUrl(baseUrl),
+    fetchImpl,
+  );
 }

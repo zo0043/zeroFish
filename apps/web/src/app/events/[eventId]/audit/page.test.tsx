@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import EventAuditPage from "./page";
+import EventAuditPage, { generateMetadata } from "./page";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { getEventAudit } from "@/server/dal/audit";
 
@@ -114,5 +114,41 @@ describe("EventAuditPage", () => {
     expect(markup).toContain("Audit unavailable");
     expect(markup).toContain("Event audit is temporarily unavailable.");
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/workbench"');
+  });
+
+  it("generates audit trail metadata with eventId without calling the audit DAL", async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    ).resolves.toEqual({ title: "11111111-1111-1111-1111-111111111111 | Event audit trail" });
+
+    expect(getEventAuditMock).not.toHaveBeenCalled();
+  });
+
+  it("returns Access denied metadata when session is missing or lacks audit permission", async () => {
+    resolveServerSessionMock.mockResolvedValueOnce(null);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    ).resolves.toEqual({ title: "Access denied" });
+
+    resolveServerSessionMock.mockResolvedValueOnce({
+      userId: "researcher@example.com",
+      workspaceId: "00000000-0000-0000-0000-000000000001",
+      roles: ["researcher"],
+      attributes: {},
+      bearerToken: null,
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    ).resolves.toEqual({ title: "Access denied" });
+
+    expect(getEventAuditMock).not.toHaveBeenCalled();
   });
 });

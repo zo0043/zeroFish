@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "e2e": "playwright test e2e/events-workbench.spec.ts e2e/advice-approval.spec.ts e2e/audit-and-operation.spec.ts",
+    "e2e": "playwright test e2e/events-workbench.spec.ts e2e/advice-approval.spec.ts e2e/audit-and-operation.spec.ts e2e/route-titles.spec.ts",
     "e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {

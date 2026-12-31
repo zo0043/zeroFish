@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import React from "react";
 
 import UnauthorizedView from "@/app/unauthorized";
+import { ACCESS_DENIED_TITLE, formatPageTitle } from "@/lib/page-title";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canViewAudit } from "@/server/auth/permissions";
@@ -9,6 +11,25 @@ import { getEventAudit } from "@/server/dal/audit";
 type EventAuditPageProps = {
   params: Promise<{ eventId: string }> | { eventId: string };
 };
+
+export async function generateMetadata({ params }: EventAuditPageProps): Promise<Metadata> {
+  const { eventId } = await Promise.resolve(params);
+  const session = await resolveServerSession();
+
+  if (!session || !canViewAudit(session)) {
+    return {
+      title: ACCESS_DENIED_TITLE,
+    };
+  }
+
+  return {
+    title: formatPageTitle({
+      entity: eventId,
+      context: "Event audit trail",
+      fallback: "Event audit trail",
+    }),
+  };
+}
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ").replaceAll(".", " ");

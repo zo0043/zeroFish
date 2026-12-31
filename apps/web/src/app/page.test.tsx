@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import HomePage from "./page";
+import HomePage, { metadata } from "./page";
 import { listHomeEvents } from "@/server/dal/events";
 
 vi.mock("@/server/dal/events", () => ({
@@ -13,6 +13,10 @@ const listHomeEventsMock = vi.mocked(listHomeEvents);
 describe("HomePage", () => {
   beforeEach(() => {
     listHomeEventsMock.mockReset();
+  });
+
+  it("exports static page metadata", () => {
+    expect(metadata.title).toBe("Live event workbench | zeroFish");
   });
 
   it("renders live event cards when the API returns events", async () => {

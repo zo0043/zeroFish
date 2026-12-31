@@ -1,9 +1,16 @@
+import { cache } from "react";
+
 import {
   canReviewAdvice,
   resolveServerSessionInput,
   type ServerSession,
   withSessionHeaders,
 } from "@/server/auth/__init__";
+import {
+  deserializeSessionCacheKey,
+  serializeSessionCacheKey,
+  type SerializedSessionCacheKey,
+} from "@/server/dal/session-cache-key";
 
 type EventWorkbenchResponse = {
   event_id: string;
@@ -311,59 +318,75 @@ function normalizeWorkbench(
   };
 }
 
-export async function getEventWorkbench({
-  eventId,
-  session,
-  fetchImpl = fetch,
-  baseUrl,
-}: GetEventWorkbenchOptions): Promise<EventWorkbenchFeed> {
-  const currentSession = await resolveServerSessionInput(session);
-  if (!currentSession) {
-    return {
-      workbench: null,
-      error: "Event workbench is temporarily unavailable.",
-    };
-  }
-
-  const url = new URL(`/api/v1/events/${eventId}/workbench`, resolveApiBaseUrl(baseUrl));
-
-  try {
-    const response = await fetchImpl(url.toString(), {
-      cache: "no-store",
-      headers: withSessionHeaders(currentSession, {
-        Accept: "application/json",
-      }),
-    });
-
-    if (!response.ok) {
+const loadEventWorkbench = cache(
+  async (
+    eventId: string,
+    sessionKey: SerializedSessionCacheKey,
+    resolvedBaseUrl: string,
+    fetchImpl: typeof fetch,
+  ): Promise<EventWorkbenchFeed> => {
+    const currentSession = await resolveServerSessionInput(deserializeSessionCacheKey(sessionKey));
+    if (!currentSession) {
       return {
         workbench: null,
         error: "Event workbench is temporarily unavailable.",
       };
     }
 
-    const payload = (await response.json()) as EventWorkbenchResponse;
-    const adviceReviewDetails =
-      payload.advice_summary.length > 0
-        ? await listAdviceReviewDetails({
-            eventId,
-            versionId: payload.version_id,
-            session: currentSession,
-            fetchImpl,
-            baseUrl,
-          })
-        : new Map();
+    const url = new URL(`/api/v1/events/${eventId}/workbench`, resolvedBaseUrl);
 
-    return {
-      workbench: normalizeWorkbench(payload, adviceReviewDetails),
-      error: null,
-    };
-  } catch {
-    return {
-      workbench: null,
-      error: "Event workbench is temporarily unavailable.",
-    };
-  }
+    try {
+      const response = await fetchImpl(url.toString(), {
+        cache: "no-store",
+        headers: withSessionHeaders(currentSession, {
+          Accept: "application/json",
+        }),
+      });
+
+      if (!response.ok) {
+        return {
+          workbench: null,
+          error: "Event workbench is temporarily unavailable.",
+        };
+      }
+
+      const payload = (await response.json()) as EventWorkbenchResponse;
+      const adviceReviewDetails =
+        payload.advice_summary.length > 0
+          ? await listAdviceReviewDetails({
+              eventId,
+              versionId: payload.version_id,
+              session: currentSession,
+              fetchImpl,
+              baseUrl: resolvedBaseUrl,
+            })
+          : new Map();
+
+      return {
+        workbench: normalizeWorkbench(payload, adviceReviewDetails),
+        error: null,
+      };
+    } catch {
+      return {
+        workbench: null,
+        error: "Event workbench is temporarily unavailable.",
+      };
+    }
+  },
+);
+
+export async function getEventWorkbench({
+  eventId,
+  session,
+  fetchImpl = fetch,
+  baseUrl,
+}: GetEventWorkbenchOptions): Promise<EventWorkbenchFeed> {
+  return loadEventWorkbench(
+    eventId,
+    serializeSessionCacheKey(session),
+    resolveApiBaseUrl(baseUrl),
+    fetchImpl,
+  );
 }
 
 export async function approveAdviceReview({

@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
 import React from "react";
 
 import { routes } from "@/lib/routes";
 import { listHomeEvents } from "@/server/dal/events";
+
+// Next.js App Router applies root layout's title.template only to child segments, not app/page.tsx.
+export const metadata: Metadata = {
+  title: "Live event workbench | zeroFish",
+};
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ");
