@@ -1,5 +1,6 @@
 import React from "react";
 
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 import { listHomeEvents } from "@/server/dal/events";
 
@@ -39,7 +40,7 @@ export default async function HomePage() {
           </a>
         </div>
 
-        {feed.error ? <p className="event-home__alert">{feed.error}</p> : null}
+        {feed.error ? <StatusBanner variant="error">{feed.error}</StatusBanner> : null}
 
         {feed.items.length > 0 ? (
           <section className="event-grid" aria-label="Live events">

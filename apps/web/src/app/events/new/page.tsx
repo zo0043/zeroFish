@@ -1,6 +1,7 @@
 import React from "react";
 
 import { submitCreateEvent } from "./actions";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 
 type NewEventPageProps = {
@@ -25,7 +26,7 @@ export default async function NewEventPage({ searchParams }: NewEventPageProps) 
           </p>
         </div>
 
-        {resolvedSearchParams.error ? <p className="event-home__alert">{resolvedSearchParams.error}</p> : null}
+        {resolvedSearchParams.error ? <StatusBanner variant="error">{resolvedSearchParams.error}</StatusBanner> : null}
 
         <form action={submitCreateEvent} className="event-create__form">
           <label className="event-create__field">

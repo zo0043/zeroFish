@@ -1,6 +1,7 @@
 import React from "react";
 
 import UnauthorizedView from "@/app/unauthorized";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canViewAudit } from "@/server/auth/permissions";
@@ -45,7 +46,7 @@ export default async function EventAuditPage({ params }: EventAuditPageProps) {
           <div className="event-detail__hero">
             <p className="eyebrow">Event audit</p>
             <h1>Audit unavailable</h1>
-            <p className="event-home__alert">{feed.error ?? "Event audit is temporarily unavailable."}</p>
+            <StatusBanner variant="error">{feed.error ?? "Event audit is temporarily unavailable."}</StatusBanner>
             <a className="detail-link" href={routes.eventWorkbench(eventId)}>
               Return to workbench
             </a>
