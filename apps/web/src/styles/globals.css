@@ -7,6 +7,8 @@
   --muted: #5b675c;
   --accent: #214a34;
   --border: #cfd6c9;
+  --border-control: #6f7a70;
+  --focus-ring: #214a34;
 }
 
 * {
@@ -28,6 +30,16 @@ a {
 
 button {
   font: inherit;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .page-shell {
@@ -81,7 +93,7 @@ button {
 
 .secondary-button {
   margin-top: 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
@@ -131,7 +143,7 @@ button {
 .event-create__field select,
 .event-create__field textarea {
   width: 100%;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: 14px;
   background: #fff;
   color: var(--text);
@@ -246,7 +258,15 @@ button {
   margin-top: 1rem;
   color: var(--accent);
   font-weight: 700;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1.5px;
+}
+
+.detail-link:hover,
+.detail-link:focus-visible {
+  color: var(--text);
+  text-decoration-thickness: 2.5px;
 }
 
 .detail-link--muted {
@@ -364,5 +384,16 @@ button {
 
   .event-detail__grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (forced-colors: active) {
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid CanvasText;
   }
 }
