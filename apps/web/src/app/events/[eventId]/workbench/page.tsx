@@ -17,7 +17,30 @@ import {
 
 type EventWorkbenchPageProps = {
   params: Promise<{ eventId: string }> | { eventId: string };
+  searchParams?:
+    | Promise<{ experimentError?: string | string[]; experimentField?: string | string[] }>
+    | { experimentError?: string | string[]; experimentField?: string | string[] };
 };
+
+type ExperimentField = "name" | "branchProbability";
+
+function readSingleQueryParam(value: string | string[] | undefined): string | null {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  if (typeof candidate !== "string") {
+    return null;
+  }
+
+  const trimmed = candidate.trim();
+  return trimmed ? trimmed : null;
+}
+
+function redirectToWorkbenchWithError(eventId: string, error: string, field?: ExperimentField): never {
+  const params = new URLSearchParams({ experimentError: error });
+  if (field) {
+    params.set("experimentField", field);
+  }
+  redirect(`${routes.eventWorkbench(eventId)}?${params.toString()}`);
+}
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ");
@@ -55,10 +78,14 @@ async function launchExperimentAction(eventId: string, versionId: string, primar
   const branchProbability = probabilityRaw ? Number(probabilityRaw) : null;
 
   if (!name) {
-    return;
+    redirectToWorkbenchWithError(eventId, "Experiment name is required.", "name");
   }
   if (branchProbability !== null && (Number.isNaN(branchProbability) || branchProbability < 0 || branchProbability > 1)) {
-    return;
+    redirectToWorkbenchWithError(
+      eventId,
+      "Primary branch probability must be a decimal between 0 and 1.",
+      "branchProbability",
+    );
   }
 
   const result = await createExperiment({
@@ -72,10 +99,17 @@ async function launchExperimentAction(eventId: string, versionId: string, primar
   if (result.operationId) {
     redirect(routes.operationDetail(result.operationId));
   }
+
+  redirectToWorkbenchWithError(eventId, result.error ?? "Unable to launch the experiment right now.");
 }
 
-export default async function EventWorkbenchPage({ params }: EventWorkbenchPageProps) {
+export default async function EventWorkbenchPage({ params, searchParams }: EventWorkbenchPageProps) {
   const { eventId } = await Promise.resolve(params);
+  const resolvedSearchParams = searchParams ? await Promise.resolve(searchParams) : {};
+  const experimentError = readSingleQueryParam(resolvedSearchParams.experimentError);
+  const rawExperimentField = readSingleQueryParam(resolvedSearchParams.experimentField);
+  const experimentField: ExperimentField | null =
+    rawExperimentField === "name" || rawExperimentField === "branchProbability" ? rawExperimentField : null;
   const session = await resolveServerSession();
 
   if (!session) {
@@ -107,6 +141,16 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
   const viewAuditEnabled = canViewAudit(session);
   const launchExperimentEnabled = canModifyBranch(session) && Boolean(primaryBranch.id && workbench.versionId);
   const experimentBranches = collectExperimentBranches(workbench.branchTree).filter((branch) => branch.compareContext);
+  const nameHasError = Boolean(experimentError && experimentField === "name");
+  const probabilityHasError = Boolean(experimentError && experimentField === "branchProbability");
+  const nameDescribedBy =
+    experimentError && (!experimentField || experimentField === "name")
+      ? "experiment-name-hint experiment-form-error"
+      : "experiment-name-hint";
+  const probabilityDescribedBy =
+    experimentError && (!experimentField || experimentField === "branchProbability")
+      ? "experiment-probability-hint experiment-form-error"
+      : "experiment-probability-hint";
 
   return (
     <main className="page-shell page-shell--home">
@@ -145,15 +189,44 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
           <section className="event-detail__panel">
             <p className="eyebrow">Experiments</p>
             <h2>Run experiment</h2>
+            {experimentError ? (
+              <p className="event-home__alert" id="experiment-form-error" role="alert" tabIndex={-1}>
+                {experimentError}
+              </p>
+            ) : null}
             <form action={launchExperimentAction.bind(null, eventId, workbench.versionId, primaryBranch.id)} className="event-create__form">
-              <label className="event-create__field">
-                <span>Name</span>
-                <input name="name" placeholder="Dollar squeeze what-if" required type="text" />
-              </label>
-              <label className="event-create__field">
-                <span>Primary branch probability</span>
-                <input name="branchProbability" defaultValue={primaryBranch.probability ?? ""} max="1" min="0" step="0.01" type="number" />
-              </label>
+              <div className="event-create__field">
+                <label htmlFor="experiment-name">Name</label>
+                <input
+                  aria-describedby={nameDescribedBy}
+                  aria-invalid={nameHasError}
+                  id="experiment-name"
+                  name="name"
+                  placeholder="Dollar squeeze what-if"
+                  required
+                  type="text"
+                />
+                <p className="muted event-create__hint" id="experiment-name-hint">
+                  Required. Enter a name for this experiment.
+                </p>
+              </div>
+              <div className="event-create__field">
+                <label htmlFor="experiment-probability">Primary branch probability</label>
+                <input
+                  aria-describedby={probabilityDescribedBy}
+                  aria-invalid={probabilityHasError}
+                  defaultValue={primaryBranch.probability ?? ""}
+                  id="experiment-probability"
+                  max="1"
+                  min="0"
+                  name="branchProbability"
+                  step="0.01"
+                  type="number"
+                />
+                <p className="muted event-create__hint" id="experiment-probability-hint">
+                  Optional. Enter a decimal between 0 and 1 in increments of 0.01.
+                </p>
+              </div>
               <button className="primary-button" type="submit">Run experiment</button>
             </form>
           </section>

@@ -1,5 +1,16 @@
+import React, { type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { redirectMock } = vi.hoisted(() => ({
+  redirectMock: vi.fn((path: string) => {
+    throw new Error(`REDIRECT:${path}`);
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: redirectMock,
+}));
 
 import EventWorkbenchPage from "./page";
 import { resolveServerSession } from "@/server/auth/__init__";
@@ -24,6 +35,7 @@ const resolveServerSessionMock = vi.mocked(resolveServerSession);
 
 describe("EventWorkbenchPage", () => {
   beforeEach(() => {
+    redirectMock.mockClear();
     getEventWorkbenchMock.mockReset();
     createExperimentMock.mockReset();
     resolveServerSessionMock.mockReset();
@@ -222,5 +234,139 @@ describe("EventWorkbenchPage", () => {
 
     expect(markup).toContain("Event workbench is temporarily unavailable.");
     expect(markup).toContain("Return to dashboard");
+  });
+
+  it("renders experiment field instructions and links redirected field errors with ARIA attributes", async () => {
+    getEventWorkbenchMock.mockResolvedValue({
+      workbench: {
+        eventId: "11111111-1111-1111-1111-111111111111",
+        versionId: "22222222-2222-2222-2222-222222222222",
+        branchTree: {
+          id: "33333333-3333-3333-3333-333333333333",
+          name: "Base case",
+          branchKind: "base",
+          branchDepth: 0,
+          isPrimary: true,
+          isActive: true,
+          probability: 0.82,
+          confidence: 0.68,
+          compareContext: null,
+          children: [],
+        },
+        groupMatrix: [],
+        pricingState: null,
+        heatmap: [],
+        narratives: [],
+        adviceSummary: [],
+      },
+      error: null,
+    });
+
+    const markup = renderToStaticMarkup(
+      await EventWorkbenchPage({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+        searchParams: Promise.resolve({
+          experimentError: "Primary branch probability must be a decimal between 0 and 1.",
+          experimentField: "branchProbability",
+        }),
+      }),
+    );
+
+    expect(markup).toContain('id="experiment-form-error" role="alert" tabindex="-1"');
+    expect(markup).toContain("Primary branch probability must be a decimal between 0 and 1.");
+    expect(markup).toContain("Required. Enter a name for this experiment.");
+    expect(markup).toContain("Optional. Enter a decimal between 0 and 1 in increments of 0.01.");
+    expect(markup).toContain('id="experiment-name"');
+    expect(markup).toContain('aria-describedby="experiment-name-hint"');
+    expect(markup).toContain('aria-invalid="false"');
+    expect(markup).toContain('id="experiment-probability"');
+    expect(markup).toContain('aria-describedby="experiment-probability-hint experiment-form-error"');
+    expect(markup).toContain('aria-invalid="true"');
+  });
+
+  it("redirects with experimentError when launchExperimentAction receives invalid input or API failure", async () => {
+    getEventWorkbenchMock.mockResolvedValue({
+      workbench: {
+        eventId: "11111111-1111-1111-1111-111111111111",
+        versionId: "22222222-2222-2222-2222-222222222222",
+        branchTree: {
+          id: "33333333-3333-3333-3333-333333333333",
+          name: "Base case",
+          branchKind: "base",
+          branchDepth: 0,
+          isPrimary: true,
+          isActive: true,
+          probability: 0.82,
+          confidence: 0.68,
+          compareContext: null,
+          children: [],
+        },
+        groupMatrix: [],
+        pricingState: null,
+        heatmap: [],
+        narratives: [],
+        adviceSummary: [],
+      },
+      error: null,
+    });
+
+    const element = await EventWorkbenchPage({
+      params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+    });
+
+    const findFormAction = (node: unknown): ((formData: FormData) => Promise<void>) | null => {
+      if (!React.isValidElement(node)) {
+        return null;
+      }
+      const el = node as ReactElement<{ action?: (formData: FormData) => Promise<void>; children?: unknown }>;
+      if (el.type === "form" && typeof el.props.action === "function") {
+        return el.props.action;
+      }
+      const children = React.Children.toArray(el.props.children as React.ReactNode);
+      for (const child of children) {
+        const found = findFormAction(child);
+        if (found) {
+          return found;
+        }
+      }
+      return null;
+    };
+
+    const action = findFormAction(element);
+    expect(action).not.toBeNull();
+
+    const blankNameData = new FormData();
+    blankNameData.set("name", "   ");
+    await expect(action!(blankNameData)).rejects.toThrow(
+      "REDIRECT:/events/11111111-1111-1111-1111-111111111111/workbench?experimentError=Experiment+name+is+required.&experimentField=name",
+    );
+
+    const invalidProbData = new FormData();
+    invalidProbData.set("name", "Dollar squeeze");
+    invalidProbData.set("branchProbability", "1.5");
+    await expect(action!(invalidProbData)).rejects.toThrow(
+      "REDIRECT:/events/11111111-1111-1111-1111-111111111111/workbench?experimentError=Primary+branch+probability+must+be+a+decimal+between+0+and+1.&experimentField=branchProbability",
+    );
+
+    createExperimentMock.mockResolvedValue({
+      eventId: null,
+      operationId: null,
+      error: "Unable to launch the experiment right now.",
+    });
+    const apiFailData = new FormData();
+    apiFailData.set("name", "Dollar squeeze");
+    apiFailData.set("branchProbability", "0.5");
+    await expect(action!(apiFailData)).rejects.toThrow(
+      "REDIRECT:/events/11111111-1111-1111-1111-111111111111/workbench?experimentError=Unable+to+launch+the+experiment+right+now.",
+    );
+
+    createExperimentMock.mockResolvedValue({
+      eventId: "11111111-1111-1111-1111-111111111111",
+      operationId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      error: null,
+    });
+    await expect(action!(apiFailData)).rejects.toThrow(
+      "REDIRECT:/operations/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    );
   });
 });
