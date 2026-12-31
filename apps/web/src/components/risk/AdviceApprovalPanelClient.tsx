@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useRef, useState, useTransition } from "react";
 
+import { FormField } from "@/components/shared/FormField";
 import type { AdviceReviewActionResult, AdviceReviewSnapshot } from "@/server/dal/workbench";
 
 type AdviceApprovalPanelClientProps = {
@@ -49,12 +50,15 @@ export default function AdviceApprovalPanelClient({
     reviewedAt,
   });
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
 
   const applyResult = (result: AdviceReviewActionResult) => {
     if (result.error) {
-      setError(result.error);
+      setReasonError(null);
+      setActionError(result.error);
       return;
     }
 
@@ -62,10 +66,13 @@ export default function AdviceApprovalPanelClient({
       setReview(result.advice);
     }
 
-    setError(null);
+    setReasonError(null);
+    setActionError(null);
   };
 
   const handleApprove = () => {
+    setReasonError(null);
+    setActionError(null);
     startTransition(async () => {
       applyResult(await approveAction());
     });
@@ -74,10 +81,14 @@ export default function AdviceApprovalPanelClient({
   const handleReject = () => {
     const trimmedReason = reason.trim();
     if (!trimmedReason) {
-      setError("A rejection reason is required.");
+      setActionError(null);
+      setReasonError("A rejection reason is required.");
+      reasonRef.current?.focus();
       return;
     }
 
+    setReasonError(null);
+    setActionError(null);
     startTransition(async () => {
       const result = await rejectAction(trimmedReason);
       applyResult(result);
@@ -98,24 +109,43 @@ export default function AdviceApprovalPanelClient({
         <p className="muted">Reviewed {formatReviewedAt(review.reviewedAt)}.</p>
       </div>
 
-      {error ? <p className="event-home__alert">{error}</p> : null}
+      {actionError ? (
+        <p className="event-home__alert" role="alert">
+          {actionError}
+        </p>
+      ) : null}
 
-      <label className="event-create__field">
-        <span>Reason</span>
+      <FormField
+        error={reasonError}
+        hint="Required only when rejecting this advice. Leave blank to approve."
+        label="Reason"
+      >
         <textarea
           name="reason"
-          placeholder="Required only when rejecting this advice."
-          required
+          placeholder="Explain why this advice is being rejected."
+          ref={reasonRef}
           rows={3}
           value={reason}
+          onChange={(event) => {
+            setReason(event.currentTarget.value);
+            if (reasonError) {
+              setReasonError(null);
+            }
+            if (actionError) {
+              setActionError(null);
+            }
+          }}
           onInput={(event) => {
             setReason(event.currentTarget.value);
-            if (error) {
-              setError(null);
+            if (reasonError) {
+              setReasonError(null);
+            }
+            if (actionError) {
+              setActionError(null);
             }
           }}
         />
-      </label>
+      </FormField>
 
       <div className="advice-approval-panel__actions">
         <button className="primary-button" data-action="approve" disabled={isPending} onClick={handleApprove} type="button">

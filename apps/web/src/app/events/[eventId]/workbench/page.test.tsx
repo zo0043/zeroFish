@@ -149,6 +149,9 @@ describe("EventWorkbenchPage", () => {
     expect(markup).toContain('href="/events/11111111-1111-1111-1111-111111111111/compare?branchId=55555555-5555-5555-5555-555555555555&amp;versionId=22222222-2222-2222-2222-222222222222"');
     expect(markup).toContain("Compare Dollar squeeze what-if");
     expect(markup).toContain("Run experiment");
+    expect(markup).toContain("Required. Enter a descriptive name for this experiment.");
+    expect(markup).toContain("Optional. Enter a decimal between 0 and 1 in steps of 0.01.");
+    expect(markup).toContain("aria-describedby=");
   });
 
   it("hides approval controls when the current session cannot review advice", async () => {

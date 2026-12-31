@@ -1,6 +1,7 @@
 import React from "react";
 
 import { submitCreateEvent } from "./actions";
+import { FormField } from "@/components/shared/FormField";
 import { routes } from "@/lib/routes";
 
 type NewEventPageProps = {
@@ -9,6 +10,8 @@ type NewEventPageProps = {
 
 export default async function NewEventPage({ searchParams }: NewEventPageProps) {
   const resolvedSearchParams = await Promise.resolve(searchParams);
+  const formError = resolvedSearchParams.error?.trim() || null;
+  const formErrorId = formError ? "new-event-form-error" : undefined;
 
   return (
     <main className="page-shell page-shell--home">
@@ -25,31 +28,46 @@ export default async function NewEventPage({ searchParams }: NewEventPageProps) 
           </p>
         </div>
 
-        {resolvedSearchParams.error ? <p className="event-home__alert">{resolvedSearchParams.error}</p> : null}
+        {formError ? (
+          <p className="event-home__alert" id={formErrorId} role="alert">
+            {formError}
+          </p>
+        ) : null}
 
-        <form action={submitCreateEvent} className="event-create__form">
-          <label className="event-create__field">
-            <span>Title</span>
-            <input name="title" minLength={3} maxLength={300} placeholder="Central bank surprise guidance" required />
-          </label>
+        <form action={submitCreateEvent} aria-describedby={formErrorId} className="event-create__form">
+          <FormField
+            describedBy={formErrorId}
+            hint="Required. Must be between 3 and 300 characters."
+            invalid={Boolean(formError)}
+            label="Title"
+          >
+            <input
+              maxLength={300}
+              minLength={3}
+              name="title"
+              placeholder="Central bank surprise guidance"
+              required
+            />
+          </FormField>
 
-          <label className="event-create__field">
-            <span>Kind</span>
+          <FormField hint="Select the category that best describes this event." label="Kind">
             <select defaultValue="policy" name="kind">
               <option value="policy">Policy</option>
               <option value="geopolitical">Geopolitical</option>
               <option value="composite">Composite</option>
             </select>
-          </label>
+          </FormField>
 
-          <label className="event-create__field">
-            <span>Manual hypothesis</span>
+          <FormField
+            hint="Optional. Summarize the first-order market or policy hypothesis for operators."
+            label="Manual hypothesis"
+          >
             <textarea
               name="manualHypothesis"
               placeholder="Summarize the first-order market or policy hypothesis for operators."
               rows={5}
             />
-          </label>
+          </FormField>
 
           <button className="primary-button" type="submit">
             Launch event
