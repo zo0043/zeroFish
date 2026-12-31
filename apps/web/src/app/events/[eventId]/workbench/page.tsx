@@ -1,12 +1,10 @@
 import React from "react";
-import { redirect } from "next/navigation";
 
 import UnauthorizedView from "@/app/unauthorized";
 import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canModifyBranch, canReviewAdvice, canViewAudit } from "@/server/auth/permissions";
-import { createExperiment } from "@/server/dal/create-experiment";
 import {
   approveAdviceReview,
   getEventWorkbench,
@@ -14,6 +12,8 @@ import {
   type AdviceReviewActionResult,
   type WorkbenchBranchTreeViewModel,
 } from "@/server/dal/workbench";
+import { launchExperimentAction } from "./actions";
+import ExperimentLaunchForm from "./ExperimentLaunchForm";
 
 type EventWorkbenchPageProps = {
   params: Promise<{ eventId: string }> | { eventId: string };
@@ -45,33 +45,6 @@ async function rejectAdviceReviewAction(adviceId: string, reason: string): Promi
   "use server";
 
   return rejectAdviceReview({ adviceId, reason });
-}
-
-async function launchExperimentAction(eventId: string, versionId: string, primaryBranchId: string, formData: FormData): Promise<void> {
-  "use server";
-
-  const name = String(formData.get("name") ?? "").trim();
-  const probabilityRaw = String(formData.get("branchProbability") ?? "").trim();
-  const branchProbability = probabilityRaw ? Number(probabilityRaw) : null;
-
-  if (!name) {
-    return;
-  }
-  if (branchProbability !== null && (Number.isNaN(branchProbability) || branchProbability < 0 || branchProbability > 1)) {
-    return;
-  }
-
-  const result = await createExperiment({
-    eventId,
-    versionId,
-    primaryBranchId,
-    name,
-    branchProbability,
-  });
-
-  if (result.operationId) {
-    redirect(routes.operationDetail(result.operationId));
-  }
 }
 
 export default async function EventWorkbenchPage({ params }: EventWorkbenchPageProps) {
@@ -145,17 +118,10 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
           <section className="event-detail__panel">
             <p className="eyebrow">Experiments</p>
             <h2>Run experiment</h2>
-            <form action={launchExperimentAction.bind(null, eventId, workbench.versionId, primaryBranch.id)} className="event-create__form">
-              <label className="event-create__field">
-                <span>Name</span>
-                <input name="name" placeholder="Dollar squeeze what-if" required type="text" />
-              </label>
-              <label className="event-create__field">
-                <span>Primary branch probability</span>
-                <input name="branchProbability" defaultValue={primaryBranch.probability ?? ""} max="1" min="0" step="0.01" type="number" />
-              </label>
-              <button className="primary-button" type="submit">Run experiment</button>
-            </form>
+            <ExperimentLaunchForm
+              action={launchExperimentAction.bind(null, eventId, workbench.versionId, primaryBranch.id)}
+              defaultBranchProbability={primaryBranch.probability}
+            />
           </section>
         ) : null}
 

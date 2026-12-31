@@ -78,6 +78,12 @@ describe("AdviceApprovalPanelClient", () => {
       );
     });
 
+    const reasonField = container.querySelector("textarea");
+    expect(reasonField).not.toBeNull();
+    expect(reasonField?.hasAttribute("required")).toBe(false);
+    expect(container.textContent).toContain("Required only when rejecting this advice.");
+    expect(reasonField?.getAttribute("aria-invalid")).toBeNull();
+
     const rejectButton = container.querySelector('[data-action="reject"]');
     expect(rejectButton).not.toBeNull();
 
@@ -86,7 +92,11 @@ describe("AdviceApprovalPanelClient", () => {
     });
 
     expect(rejectAction).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("A rejection reason is required.");
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe("A rejection reason is required.");
+    expect(reasonField?.getAttribute("aria-invalid")).toBe("true");
+    expect(reasonField?.getAttribute("aria-describedby")).toContain(alert?.id ?? "");
+    expect(document.activeElement).toBe(reasonField);
   });
 
   it("submits the rejection reason and applies the returned review status", async () => {
