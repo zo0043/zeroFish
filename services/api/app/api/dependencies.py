@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Query, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.infrastructure.auth.oidc import AuthResolutionError, resolve_principal
 from app.infrastructure.auth.principal import Principal, create_stub_principal
-from app.infrastructure.db.session import get_db_session
+from app.infrastructure.db.session import SessionLocal, get_db_session
 
 
 @dataclass(slots=True)
@@ -70,7 +70,12 @@ async def get_idempotency_key(
     return idempotency_key
 
 
+async def get_db_session_factory() -> async_sessionmaker[AsyncSession]:
+    return SessionLocal
+
+
 PrincipalDep = Annotated[Principal, Depends(get_current_principal)]
 PaginationDep = Annotated[PaginationParams, Depends(get_pagination)]
 IdempotencyKeyDep = Annotated[str, Depends(get_idempotency_key)]
 DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
+DbSessionFactoryDep = Annotated[async_sessionmaker[AsyncSession], Depends(get_db_session_factory)]
