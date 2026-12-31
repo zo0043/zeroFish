@@ -2,6 +2,7 @@ import React from "react";
 
 import UnauthorizedView from "@/app/unauthorized";
 import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { getEventExperimentCompare } from "@/server/dal/compare";
@@ -42,7 +43,7 @@ export default async function EventExperimentComparePage({ params, searchParams 
           <div className="event-detail__hero">
             <p className="eyebrow">Experiment comparison</p>
             <h1>Comparison unavailable</h1>
-            <p className="event-home__alert">An experiment branch and version are required to compare results.</p>
+            <StatusBanner variant="error">An experiment branch and version are required to compare results.</StatusBanner>
             <a className="detail-link" href={routes.eventWorkbench(eventId)}>Return to workbench</a>
           </div>
         </section>
@@ -64,7 +65,7 @@ export default async function EventExperimentComparePage({ params, searchParams 
           <div className="event-detail__hero">
             <p className="eyebrow">Experiment comparison</p>
             <h1>Comparison unavailable</h1>
-            <p className="event-home__alert">{feed.error ?? "Experiment comparison is temporarily unavailable."}</p>
+            <StatusBanner variant="error">{feed.error ?? "Experiment comparison is temporarily unavailable."}</StatusBanner>
             <a className="detail-link" href={routes.eventWorkbench(eventId)}>Return to workbench</a>
           </div>
         </section>
@@ -88,7 +89,7 @@ export default async function EventExperimentComparePage({ params, searchParams 
           <section className="event-detail__panel">
             <p className="eyebrow">Status</p>
             <h2>Comparison not ready</h2>
-            <p className="event-home__alert">{compare.status.message ?? "Experiment branch results are not ready yet."}</p>
+            <StatusBanner variant="status">{compare.status.message ?? "Experiment branch results are not ready yet."}</StatusBanner>
           </section>
         ) : null}
 

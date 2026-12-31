@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import type { AdviceReviewActionResult, AdviceReviewSnapshot } from "@/server/dal/workbench";
 
 type AdviceApprovalPanelClientProps = {
@@ -50,16 +51,21 @@ export default function AdviceApprovalPanelClient({
   });
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState("");
   const [isPending, startTransition] = useTransition();
 
   const applyResult = (result: AdviceReviewActionResult) => {
     if (result.error) {
       setError(result.error);
+      setStatusMessage("");
       return;
     }
 
     if (result.advice) {
       setReview(result.advice);
+      const formattedStatus = formatLabel(result.advice.reviewStatus);
+      const reviewerSuffix = result.advice.reviewedBy ? ` by ${result.advice.reviewedBy}` : "";
+      setStatusMessage(`Review status updated to ${formattedStatus}${reviewerSuffix}.`);
     }
 
     setError(null);
@@ -75,6 +81,7 @@ export default function AdviceApprovalPanelClient({
     const trimmedReason = reason.trim();
     if (!trimmedReason) {
       setError("A rejection reason is required.");
+      setStatusMessage("");
       return;
     }
 
@@ -87,8 +94,10 @@ export default function AdviceApprovalPanelClient({
     });
   };
 
+  const liveStatusMessage = isPending ? "Updating review status..." : statusMessage;
+
   return (
-    <div className="advice-approval-panel">
+    <div className="advice-approval-panel" aria-busy={isPending}>
       <div>
         <p className="eyebrow">Current review status</p>
         <div className="event-card__badges">
@@ -98,7 +107,13 @@ export default function AdviceApprovalPanelClient({
         <p className="muted">Reviewed {formatReviewedAt(review.reviewedAt)}.</p>
       </div>
 
-      {error ? <p className="event-home__alert">{error}</p> : null}
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveStatusMessage}
+      </p>
+
+      <div aria-live="assertive" aria-atomic="true">
+        {error ? <StatusBanner variant="error">{error}</StatusBanner> : null}
+      </div>
 
       <label className="event-create__field">
         <span>Reason</span>

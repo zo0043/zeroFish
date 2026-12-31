@@ -1,5 +1,6 @@
 import React from "react";
 
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canViewAudit } from "@/server/auth/permissions";
@@ -124,7 +125,7 @@ export default async function EventDashboardPage({ params }: EventDashboardPageP
           <div className="event-detail__hero">
             <p className="eyebrow">Event dashboard</p>
             <h1>Dashboard unavailable</h1>
-            <p className="event-home__alert">{feed.error ?? "Event dashboard is temporarily unavailable."}</p>
+            <StatusBanner variant="error">{feed.error ?? "Event dashboard is temporarily unavailable."}</StatusBanner>
             <a className="detail-link" href={routes.eventsHome()}>
               Return to live events
             </a>

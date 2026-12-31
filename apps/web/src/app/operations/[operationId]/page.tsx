@@ -2,6 +2,7 @@ import React from "react";
 
 import { submitCancelOperation } from "./actions";
 import { PermissionGate } from "@/components/shared/PermissionGate";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import UnauthorizedView from "@/app/unauthorized";
@@ -56,7 +57,7 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
           <div className="event-detail__hero">
             <p className="eyebrow">Operation status</p>
             <h1>Status unavailable</h1>
-            <p className="event-home__alert">{feed.error ?? "Operation status is temporarily unavailable."}</p>
+            <StatusBanner variant="error">{feed.error ?? "Operation status is temporarily unavailable."}</StatusBanner>
             <a className="detail-link" href={routes.eventsHome()}>
               Return to live events
             </a>
@@ -89,7 +90,7 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
           <p className="muted">
             Requested by {operation.requestedBy}. Updated {formatUpdatedAt(operation.updatedAt)}.
           </p>
-          {resolvedSearchParams.error ? <p className="event-home__alert">{resolvedSearchParams.error}</p> : null}
+          {resolvedSearchParams.error ? <StatusBanner variant="error">{resolvedSearchParams.error}</StatusBanner> : null}
           {operation.status === "accepted" || operation.status === "running" ? (
             <PermissionGate permission="modifyEvent" session={session}>
               <form action={submitCancelOperation.bind(null, operation.id)}>
@@ -148,7 +149,7 @@ export default async function OperationStatusPage({ params, searchParams }: Oper
               )}
             </div>
             {operation.errorMessage ? (
-              <p className="event-home__alert">{operation.errorMessage}</p>
+              <StatusBanner variant="error">{operation.errorMessage}</StatusBanner>
             ) : null}
           </article>
         </section>

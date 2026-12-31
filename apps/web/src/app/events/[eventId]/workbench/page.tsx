@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import UnauthorizedView from "@/app/unauthorized";
 import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canModifyBranch, canReviewAdvice, canViewAudit } from "@/server/auth/permissions";
@@ -91,7 +92,7 @@ export default async function EventWorkbenchPage({ params }: EventWorkbenchPageP
           <div className="event-detail__hero">
             <p className="eyebrow">Event workbench</p>
             <h1>Workbench unavailable</h1>
-            <p className="event-home__alert">{feed.error ?? "Event workbench is temporarily unavailable."}</p>
+            <StatusBanner variant="error">{feed.error ?? "Event workbench is temporarily unavailable."}</StatusBanner>
             <a className="detail-link" href={routes.eventDashboard(eventId)}>
               Return to dashboard
             </a>
