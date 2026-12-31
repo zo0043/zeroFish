@@ -90,9 +90,8 @@ async def test_stream_event_updates_enforces_workspace_access(streams_env) -> No
         roles=["admin"],
     )
 
-    async with session_factory() as session:
-        with pytest.raises(HTTPException) as excinfo:
-            await stream_event_updates(event_id, session, principal, None)
+    with pytest.raises(HTTPException) as excinfo:
+        await stream_event_updates(event_id, session_factory, principal, None)
 
     assert excinfo.value.status_code == 403
 
@@ -110,9 +109,8 @@ async def test_stream_operation_updates_enforces_workspace_access(streams_env) -
         roles=["admin"],
     )
 
-    async with session_factory() as session:
-        with pytest.raises(HTTPException) as excinfo:
-            await stream_operation_updates(operation_id, session, principal, None)
+    with pytest.raises(HTTPException) as excinfo:
+        await stream_operation_updates(operation_id, session_factory, principal, None)
 
     assert excinfo.value.status_code == 403
 
