@@ -1,8 +1,10 @@
+import type { Metadata } from "next";
 import React from "react";
 import { redirect } from "next/navigation";
 
 import UnauthorizedView from "@/app/unauthorized";
 import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
+import { ACCESS_DENIED_TITLE, formatPageTitle } from "@/lib/page-title";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canModifyBranch, canReviewAdvice, canViewAudit } from "@/server/auth/permissions";
@@ -18,6 +20,27 @@ import {
 type EventWorkbenchPageProps = {
   params: Promise<{ eventId: string }> | { eventId: string };
 };
+
+export async function generateMetadata({ params }: EventWorkbenchPageProps): Promise<Metadata> {
+  const { eventId } = await Promise.resolve(params);
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return {
+      title: ACCESS_DENIED_TITLE,
+    };
+  }
+
+  const feed = await getEventWorkbench({ eventId, session });
+
+  return {
+    title: formatPageTitle({
+      entity: feed.workbench?.branchTree.name,
+      context: "Event workbench",
+      fallback: "Event workbench",
+    }),
+  };
+}
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ");

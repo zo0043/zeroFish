@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import EventExperimentComparePage from "./page";
+import EventExperimentComparePage, { generateMetadata } from "./page";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { getEventExperimentCompare } from "@/server/dal/compare";
 
@@ -128,5 +128,70 @@ describe("EventExperimentComparePage", () => {
 
     expect(markup).toContain("Comparison not ready");
     expect(markup).toContain("one or more comparison sections are not ready yet");
+  });
+
+  it("generates metadata from the experiment branch name with comparison context", async () => {
+    getEventExperimentCompareMock.mockResolvedValue({
+      compare: {
+        eventId: "11111111-1111-1111-1111-111111111111",
+        versionId: "22222222-2222-2222-2222-222222222222",
+        baselineBranch: { id: "a", name: "Base case", branchKind: "base", branchDepth: 0, probability: 1, confidence: 0.5 },
+        experimentBranch: { id: "b", name: "Dollar squeeze what-if", branchKind: "secondary_shock", branchDepth: 1, probability: 0.35, confidence: 0.57 },
+        baseline: { groupMatrix: [], pricingState: null, marketImpacts: [], advice: [] },
+        experiment: { groupMatrix: [], pricingState: null, marketImpacts: [], advice: [] },
+        status: { compareReady: true, missingSections: [], message: null },
+        summary: [],
+      },
+      error: null,
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+        searchParams: Promise.resolve({
+          branchId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          versionId: "22222222-2222-2222-2222-222222222222",
+        }),
+      }),
+    ).resolves.toEqual({ title: "Dollar squeeze what-if | Experiment comparison" });
+  });
+
+  it("returns fallback metadata when query params or compare data are missing and Access denied when unauthenticated", async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).resolves.toEqual({ title: "Experiment comparison" });
+    expect(getEventExperimentCompareMock).not.toHaveBeenCalled();
+
+    getEventExperimentCompareMock.mockResolvedValueOnce({
+      compare: null,
+      error: "Experiment comparison is temporarily unavailable.",
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+        searchParams: Promise.resolve({
+          branchId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          versionId: "22222222-2222-2222-2222-222222222222",
+        }),
+      }),
+    ).resolves.toEqual({ title: "Experiment comparison" });
+
+    getEventExperimentCompareMock.mockReset();
+    resolveServerSessionMock.mockResolvedValue(null);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+        searchParams: Promise.resolve({
+          branchId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+          versionId: "22222222-2222-2222-2222-222222222222",
+        }),
+      }),
+    ).resolves.toEqual({ title: "Access denied" });
+    expect(getEventExperimentCompareMock).not.toHaveBeenCalled();
   });
 });

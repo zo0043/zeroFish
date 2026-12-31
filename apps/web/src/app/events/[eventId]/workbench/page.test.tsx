@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import EventWorkbenchPage from "./page";
+import EventWorkbenchPage, { generateMetadata } from "./page";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { createExperiment } from "@/server/dal/create-experiment";
 import { getEventWorkbench } from "@/server/dal/workbench";
@@ -222,5 +222,62 @@ describe("EventWorkbenchPage", () => {
 
     expect(markup).toContain("Event workbench is temporarily unavailable.");
     expect(markup).toContain("Return to dashboard");
+  });
+
+  it("generates metadata from the primary branch name with workbench context", async () => {
+    getEventWorkbenchMock.mockResolvedValue({
+      workbench: {
+        eventId: "11111111-1111-1111-1111-111111111111",
+        versionId: "22222222-2222-2222-2222-222222222222",
+        branchTree: {
+          id: "33333333-3333-3333-3333-333333333333",
+          name: "Base case",
+          branchKind: "base",
+          branchDepth: 0,
+          isPrimary: true,
+          isActive: true,
+          probability: 0.82,
+          confidence: 0.68,
+          compareContext: null,
+          children: [],
+        },
+        groupMatrix: [],
+        pricingState: null,
+        heatmap: [],
+        narratives: [],
+        adviceSummary: [],
+      },
+      error: null,
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    ).resolves.toEqual({ title: "Base case | Event workbench" });
+  });
+
+  it("falls back to Event workbench when unavailable and Access denied when unauthenticated", async () => {
+    getEventWorkbenchMock.mockResolvedValueOnce({
+      workbench: null,
+      error: "Event workbench is temporarily unavailable.",
+    });
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    ).resolves.toEqual({ title: "Event workbench" });
+
+    getEventWorkbenchMock.mockReset();
+    resolveServerSessionMock.mockResolvedValue(null);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({ eventId: "11111111-1111-1111-1111-111111111111" }),
+      }),
+    ).resolves.toEqual({ title: "Access denied" });
+
+    expect(getEventWorkbenchMock).not.toHaveBeenCalled();
   });
 });

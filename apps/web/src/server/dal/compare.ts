@@ -1,4 +1,11 @@
+import { cache } from "react";
+
 import { resolveServerSessionInput, type ServerSession, withSessionHeaders } from "@/server/auth/__init__";
+import {
+  deserializeSessionCacheKey,
+  serializeSessionCacheKey,
+  type SerializedSessionCacheKey,
+} from "@/server/dal/session-cache-key";
 
 type CompareBranchPayload = {
   id: string;
@@ -174,6 +181,41 @@ function normalizeCompare(payload: ComparePayload): EventExperimentCompareViewMo
   };
 }
 
+const loadEventExperimentCompare = cache(
+  async (
+    eventId: string,
+    branchId: string,
+    versionId: string,
+    sessionKey: SerializedSessionCacheKey,
+    resolvedBaseUrl: string,
+    fetchImpl: typeof fetch,
+  ): Promise<EventExperimentCompareFeed> => {
+    const currentSession = await resolveServerSessionInput(deserializeSessionCacheKey(sessionKey));
+    if (!currentSession) {
+      return { compare: null, error: "Experiment comparison is temporarily unavailable." };
+    }
+
+    const url = new URL(`/api/v1/events/${eventId}/compare`, resolvedBaseUrl);
+    url.searchParams.set("branch_id", branchId);
+    url.searchParams.set("version_id", versionId);
+
+    try {
+      const response = await fetchImpl(url.toString(), {
+        cache: "no-store",
+        headers: withSessionHeaders(currentSession, { Accept: "application/json" }),
+      });
+      if (!response.ok) {
+        return { compare: null, error: "Experiment comparison is temporarily unavailable." };
+      }
+
+      const payload = (await response.json()) as ComparePayload;
+      return { compare: normalizeCompare(payload), error: null };
+    } catch {
+      return { compare: null, error: "Experiment comparison is temporarily unavailable." };
+    }
+  },
+);
+
 export async function getEventExperimentCompare({
   eventId,
   branchId,
@@ -189,27 +231,12 @@ export async function getEventExperimentCompare({
   fetchImpl?: typeof fetch;
   baseUrl?: string;
 }): Promise<EventExperimentCompareFeed> {
-  const currentSession = await resolveServerSessionInput(session);
-  if (!currentSession) {
-    return { compare: null, error: "Experiment comparison is temporarily unavailable." };
-  }
-
-  const url = new URL(`/api/v1/events/${eventId}/compare`, resolveApiBaseUrl(baseUrl));
-  url.searchParams.set("branch_id", branchId);
-  url.searchParams.set("version_id", versionId);
-
-  try {
-    const response = await fetchImpl(url.toString(), {
-      cache: "no-store",
-      headers: withSessionHeaders(currentSession, { Accept: "application/json" }),
-    });
-    if (!response.ok) {
-      return { compare: null, error: "Experiment comparison is temporarily unavailable." };
-    }
-
-    const payload = (await response.json()) as ComparePayload;
-    return { compare: normalizeCompare(payload), error: null };
-  } catch {
-    return { compare: null, error: "Experiment comparison is temporarily unavailable." };
-  }
+  return loadEventExperimentCompare(
+    eventId,
+    branchId,
+    versionId,
+    serializeSessionCacheKey(session),
+    resolveApiBaseUrl(baseUrl),
+    fetchImpl,
+  );
 }

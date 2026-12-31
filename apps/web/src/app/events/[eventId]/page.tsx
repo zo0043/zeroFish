@@ -1,5 +1,7 @@
+import type { Metadata } from "next";
 import React from "react";
 
+import { ACCESS_DENIED_TITLE, formatPageTitle } from "@/lib/page-title";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { canViewAudit } from "@/server/auth/permissions";
@@ -9,6 +11,27 @@ import { getEventDashboard } from "@/server/dal/dashboard";
 type EventDashboardPageProps = {
   params: Promise<{ eventId: string }> | { eventId: string };
 };
+
+export async function generateMetadata({ params }: EventDashboardPageProps): Promise<Metadata> {
+  const { eventId } = await Promise.resolve(params);
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return {
+      title: ACCESS_DENIED_TITLE,
+    };
+  }
+
+  const feed = await getEventDashboard({ eventId, session });
+  const entityTitle = feed.dashboard?.event.title ?? feed.bootstrap?.title;
+
+  return {
+    title: formatPageTitle({
+      entity: entityTitle,
+      fallback: "Event dashboard",
+    }),
+  };
+}
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ");

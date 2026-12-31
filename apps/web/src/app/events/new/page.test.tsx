@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import NewEventPage from "./page";
+import NewEventPage, { metadata } from "./page";
 
 describe("NewEventPage", () => {
+  it("exports static page metadata", () => {
+    expect(metadata.title).toBe("Create live event");
+  });
   it("renders the MVP create-event form", async () => {
     const markup = renderToStaticMarkup(await NewEventPage({ searchParams: Promise.resolve({}) }));
 

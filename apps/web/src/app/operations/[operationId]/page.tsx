@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import React from "react";
 
 import { submitCancelOperation } from "./actions";
 import { PermissionGate } from "@/components/shared/PermissionGate";
+import { ACCESS_DENIED_TITLE, formatKindLabel, formatPageTitle } from "@/lib/page-title";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import UnauthorizedView from "@/app/unauthorized";
@@ -11,6 +13,27 @@ type OperationStatusPageProps = {
   params: Promise<{ operationId: string }> | { operationId: string };
   searchParams?: Promise<{ error?: string }> | { error?: string };
 };
+
+export async function generateMetadata({ params }: OperationStatusPageProps): Promise<Metadata> {
+  const { operationId } = await Promise.resolve(params);
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return {
+      title: ACCESS_DENIED_TITLE,
+    };
+  }
+
+  const feed = await getOperationStatus({ operationId, session });
+
+  return {
+    title: formatPageTitle({
+      entity: formatKindLabel(feed.operation?.kind),
+      context: "Operation status",
+      fallback: "Operation status",
+    }),
+  };
+}
 
 function formatLabel(value: string) {
   return value.replaceAll("_", " ");

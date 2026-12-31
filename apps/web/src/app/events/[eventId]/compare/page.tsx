@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import React from "react";
 
 import UnauthorizedView from "@/app/unauthorized";
 import AdviceApprovalPanelClient from "@/components/risk/AdviceApprovalPanelClient";
+import { ACCESS_DENIED_TITLE, formatPageTitle } from "@/lib/page-title";
 import { routes } from "@/lib/routes";
 import { resolveServerSession } from "@/server/auth/__init__";
 import { getEventExperimentCompare } from "@/server/dal/compare";
@@ -15,6 +17,41 @@ type Props = {
   params: Promise<{ eventId: string }> | { eventId: string };
   searchParams: Promise<{ branchId?: string; versionId?: string }> | { branchId?: string; versionId?: string };
 };
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const { eventId } = await Promise.resolve(params);
+  const resolvedSearchParams = await Promise.resolve(searchParams);
+  const session = await resolveServerSession();
+
+  if (!session) {
+    return {
+      title: ACCESS_DENIED_TITLE,
+    };
+  }
+
+  if (!resolvedSearchParams.branchId || !resolvedSearchParams.versionId) {
+    return {
+      title: formatPageTitle({
+        fallback: "Experiment comparison",
+      }),
+    };
+  }
+
+  const feed = await getEventExperimentCompare({
+    eventId,
+    branchId: resolvedSearchParams.branchId,
+    versionId: resolvedSearchParams.versionId,
+    session,
+  });
+
+  return {
+    title: formatPageTitle({
+      entity: feed.compare?.experimentBranch.name,
+      context: "Experiment comparison",
+      fallback: "Experiment comparison",
+    }),
+  };
+}
 
 async function approveAdviceReviewAction(adviceId: string): Promise<AdviceReviewActionResult> {
   "use server";
