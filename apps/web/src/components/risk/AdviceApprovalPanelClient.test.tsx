@@ -137,4 +137,58 @@ describe("AdviceApprovalPanelClient", () => {
     expect(container.textContent).toContain("risk-chair");
     expect(reasonField.value).toBe("");
   });
+
+  it("exposes visible conditional hint without unconditional required and links alert error on empty reject", async () => {
+    const approveAction = vi.fn();
+    const rejectAction = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <AdviceApprovalPanelClient
+          adviceId="advice-1"
+          reviewStatus="draft"
+          reviewedBy={null}
+          reviewedAt={null}
+          approveAction={approveAction}
+          rejectAction={rejectAction}
+        />,
+      );
+    });
+
+    const reasonField = container.querySelector("textarea");
+    expect(reasonField).not.toBeNull();
+    if (!(reasonField instanceof HTMLTextAreaElement)) {
+      throw new Error("Expected a textarea");
+    }
+
+    expect(reasonField.required).toBe(false);
+    expect(reasonField.getAttribute("placeholder")).toBeNull();
+    expect(reasonField.getAttribute("aria-invalid")).toBe("false");
+
+    const initialDescribedBy = reasonField.getAttribute("aria-describedby");
+    expect(initialDescribedBy).toBeTruthy();
+    const hintElement = initialDescribedBy ? document.getElementById(initialDescribedBy) : null;
+    expect(hintElement?.textContent).toContain("Required only when rejecting this advice.");
+
+    const rejectButton = container.querySelector('[data-action="reject"]');
+    await act(async () => {
+      rejectButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("A rejection reason is required.");
+    expect(alert?.id).toBeTruthy();
+    expect(reasonField.getAttribute("aria-invalid")).toBe("true");
+    expect(reasonField.getAttribute("aria-describedby")).toBe(`${initialDescribedBy} ${alert?.id}`);
+    expect(document.activeElement).toBe(reasonField);
+
+    await act(async () => {
+      reasonField.value = "Updated reason";
+      reasonField.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(reasonField.getAttribute("aria-invalid")).toBe("false");
+    expect(reasonField.getAttribute("aria-describedby")).toBe(initialDescribedBy);
+  });
 });

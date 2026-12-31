@@ -127,6 +127,12 @@ button {
   font-weight: 600;
 }
 
+.event-create__hint {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
 .event-create__field input,
 .event-create__field select,
 .event-create__field textarea {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useId, useRef, useState, useTransition } from "react";
 
 import type { AdviceReviewActionResult, AdviceReviewSnapshot } from "@/server/dal/workbench";
 
@@ -51,6 +51,12 @@ export default function AdviceApprovalPanelClient({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const fieldId = useId();
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const reasonId = `${fieldId}-reason`;
+  const hintId = `${fieldId}-reason-hint`;
+  const errorId = `${fieldId}-reason-error`;
+  const describedBy = error ? `${hintId} ${errorId}` : hintId;
 
   const applyResult = (result: AdviceReviewActionResult) => {
     if (result.error) {
@@ -75,13 +81,16 @@ export default function AdviceApprovalPanelClient({
     const trimmedReason = reason.trim();
     if (!trimmedReason) {
       setError("A rejection reason is required.");
+      reasonRef.current?.focus();
       return;
     }
 
     startTransition(async () => {
       const result = await rejectAction(trimmedReason);
       applyResult(result);
-      if (!result.error) {
+      if (result.error) {
+        reasonRef.current?.focus();
+      } else {
         setReason("");
       }
     });
@@ -98,14 +107,20 @@ export default function AdviceApprovalPanelClient({
         <p className="muted">Reviewed {formatReviewedAt(review.reviewedAt)}.</p>
       </div>
 
-      {error ? <p className="event-home__alert">{error}</p> : null}
+      {error ? (
+        <p className="event-home__alert" id={errorId} role="alert">
+          {error}
+        </p>
+      ) : null}
 
-      <label className="event-create__field">
-        <span>Reason</span>
+      <div className="event-create__field">
+        <label htmlFor={reasonId}>Reason</label>
         <textarea
+          ref={reasonRef}
+          aria-describedby={describedBy}
+          aria-invalid={Boolean(error)}
+          id={reasonId}
           name="reason"
-          placeholder="Required only when rejecting this advice."
-          required
           rows={3}
           value={reason}
           onInput={(event) => {
@@ -115,7 +130,10 @@ export default function AdviceApprovalPanelClient({
             }
           }}
         />
-      </label>
+        <p className="muted event-create__hint" id={hintId}>
+          Required only when rejecting this advice.
+        </p>
+      </div>
 
       <div className="advice-approval-panel__actions">
         <button className="primary-button" data-action="approve" disabled={isPending} onClick={handleApprove} type="button">
